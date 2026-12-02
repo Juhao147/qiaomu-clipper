@@ -35,10 +35,15 @@ export async function initializeAsrSettings(): Promise<void> {
 	const localInfo = (id: string) => engines?.find(item => item.id === id);
 	// Until the helper answers every engine is listed; afterwards only the ones this computer can run.
 	const localList = () => LOCAL_ENGINES.filter(item => engines === undefined || (localInfo(item.id) !== undefined && localInfo(item.id)?.supported !== false));
-	const options = (): Array<[Recognizer, string]> => [
+	// Only what is already usable, so the list stays short. A saved engine stays even when its helper is offline,
+	// and everything else is one click away in "添加模型…".
+	const ADD_CHOICE = '__add__';
+	const options = (keep = ''): Array<[Recognizer, string]> => [
 		['local:auto', t('本机 · 自动（用已安装的最快的）')],
-		...localList().map(item => [`local:${item.id}`, t('本机 · {0}{1}', [item.name, localInfo(item.id)?.installed ? '' : t('（未安装）')])] as [Recognizer, string]),
+		...localList().filter(item => localInfo(item.id)?.installed || keep === `local:${item.id}`)
+			.map(item => [`local:${item.id}`, t('本机 · {0}{1}', [item.name, localInfo(item.id)?.installed ? '' : t('（未安装）')])] as [Recognizer, string]),
 		...settings.profiles.map(item => [`cloud:${item.id}`, t('云端 · {0}{1}', [profileLabel(item, settings.profiles), isConfigured(item) ? '' : t('（未填完）')])] as [Recognizer, string]),
+		[ADD_CHOICE, t('添加模型…')],
 	];
 	const fill = (select: HTMLSelectElement, list: Array<[string, string]>, value: string) => {
 		select.replaceChildren(...list.map(([v, label]) => { const option = node('option', '', label); option.value = v; return option; }));
@@ -48,14 +53,17 @@ export async function initializeAsrSettings(): Promise<void> {
 	// ---- the page -----------------------------------------------------------------------------------------------------
 	const routeWith = (platform: AsrPlatform, value: string) => { const next = { ...settings.routes }; if (value) next[platform] = value; else delete next[platform]; return next; };
 	const paintDefaults = () => {
-		fill(defaultSelect, options(), defaultRecognizer(settings));
+		fill(defaultSelect, options(settings.mode === 'local' ? `local:${settings.engine}` : ''), defaultRecognizer(settings));
 		const nowLabel = document.getElementById('asr-current-label'), nowNote = document.getElementById('asr-current-note'), defaultNote = document.getElementById('asr-default-note');
 		if (defaultNote) defaultNote.textContent = defaultSelect.value.startsWith('cloud') ? t('云端模型：音频会上传，按量计费。') : t('本机模型：免费，音频不离开这台电脑。');
 		if (nowLabel) { nowLabel.textContent = defaultSelect.selectedOptions[0]?.textContent ?? ''; if (nowNote) nowNote.textContent = defaultSelect.value.startsWith('cloud') ? t(' · 音频会上传，按量计费') : t(' · 音频不上传'); }
 		routes.replaceChildren(...SITES.map(([platform, label]) => {
 			const wrap = node('div', 'asr-field'), caption = node('label', '', t(label)), select = node('select', 'dropdown'); select.id = `asr-route-${platform}`; caption.htmlFor = select.id;
-			fill(select, [['', t('跟随默认')], ...options()], settings.routes[platform] ?? '');
-			select.addEventListener('change', () => { void save({ routes: routeWith(platform, select.value) }); });
+			fill(select, [['', t('跟随默认')], ...options(settings.routes[platform] ?? '')], settings.routes[platform] ?? '');
+			select.addEventListener('change', () => {
+				if (select.value === ADD_CHOICE) { select.value = settings.routes[platform] ?? ''; openPicker(); return; }
+				void save({ routes: routeWith(platform, select.value) });
+			});
 			wrap.append(caption, select); return wrap;
 		}));
 		if (useContext) { useContext.checked = settings.useContext; const holder = useContext.closest('.checkbox-container'); if (holder) updateToggleState(holder as HTMLElement, useContext); }
@@ -74,7 +82,7 @@ export async function initializeAsrSettings(): Promise<void> {
 		const localId = recommendedLocal(), meta = LOCAL_ENGINES.find(item => item.id === localId)!, ready = Boolean(localInfo(localId)?.installed), busy = installing?.engine === localId;
 		const local = node('div', 'asr-rec-card'), title = node('div', 'asr-rec-title'); title.append(node('span', '', t('本机')), node('span', 'asr-badge is-recommend', t('推荐')));
 		local.dataset.kind = 'local'; local.append(title, node('div', 'asr-rec-sub', t('免费，音频不离开这台电脑')));
-		const item = node('div', 'asr-rec-item'), info = node('div', 'asr-rec-info'); info.append(node('b', '', meta.name), node('span', '', busy ? t('正在安装 {0}%', [Math.round(installing!.progress)]) : ready ? t('已安装，随时可用') : t('需要先下载，约 {0}', [size(meta.sizeMb)])));
+		const item = node('div', 'asr-rec-item'), info = node('div', 'asr-rec-info'); info.append(node('b', '', meta.name), node('span', '', busy ? t('正在安装 {0}%', [Math.round(installing!.progress)]) : ready ? t('已安装，随时可用 · {0}', [meta.note]) : t('需要先下载，约 {0} · {1}', [size(meta.sizeMb), meta.note])));
 		item.append(icon(localId), info);
 		if (ready) { const ok = node('span', 'asr-ok'); ok.append(dot(true), document.createTextNode(t('已就绪'))); item.append(ok); }
 		else item.append(button(busy ? t('查看') : t('安装'), 'btn mod-cta asr-act', () => openLocal(localId)));
@@ -97,7 +105,7 @@ export async function initializeAsrSettings(): Promise<void> {
 			const text = node('div', 'asr-row-info'), top = node('div', 'asr-row-name'); top.append(node('span', '', name), node('span', 'asr-badge', badge)); if (value && value === defaultRecognizer(settings)) top.append(node('span', 'asr-badge is-default', t('默认')));
 			text.append(top, node('div', 'asr-row-sub', sub)); item.append(icon(iconId), text, dot(ready), node('span', 'asr-chevron', '›')); return item;
 		};
-		for (const engine of localList()) if (localInfo(engine.id)?.installed || installing?.engine === engine.id) rows.push(row(`local:${engine.id}`, engine.id, engine.name, t('本机'), Boolean(localInfo(engine.id)?.installed), installing?.engine === engine.id ? t('正在安装 {0}%', [Math.round(installing.progress)]) : t('已安装 · 免费 · 音频不上传'), () => openLocal(engine.id), `local:${engine.id}`));
+		for (const engine of localList()) if (localInfo(engine.id)?.installed || installing?.engine === engine.id) rows.push(row(`local:${engine.id}`, engine.id, engine.name, t('本机'), Boolean(localInfo(engine.id)?.installed), installing?.engine === engine.id ? t('正在安装 {0}%', [Math.round(installing.progress)]) : t('已安装 · 约 {0} · {1}', [size(engine.sizeMb), engine.note]), () => openLocal(engine.id), `local:${engine.id}`));
 		for (const profile of settings.profiles) { const ready = isConfigured(profile); rows.push(row(`cloud:${profile.id}`, profile.provider, profileLabel(profile, settings.profiles), isLocalService(profile.baseUrl) ? t('本机服务') : t('云端'), ready, ready ? profile.model : t('还没填完，点击继续配置'), () => openCloud(profile, false), `cloud:${profile.id}`)); }
 		grid.replaceChildren(...(rows.length ? rows : [node('div', 'asr-empty', t('还没有添加。从上面的推荐里选一个就行。'))])); addButton.disabled = false;
 	};
@@ -214,7 +222,10 @@ export async function initializeAsrSettings(): Promise<void> {
 
 	// ---- wiring -------------------------------------------------------------------------------------------------------
 	paint(); void refreshEngines();
-	defaultSelect.addEventListener('change', () => { void save(choosePatch(settings, defaultSelect.value)); });
+	defaultSelect.addEventListener('change', () => {
+		if (defaultSelect.value === ADD_CHOICE) { defaultSelect.value = defaultRecognizer(settings); openPicker(); return; }
+		void save(choosePatch(settings, defaultSelect.value));
+	});
 	useContext?.addEventListener('change', () => { void save({ useContext: useContext.checked }); });
 	autoStart?.addEventListener('change', () => { void save({ autoStart: autoStart.checked }); });
 	const grantLogin = async () => {

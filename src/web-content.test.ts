@@ -105,3 +105,12 @@ it('places the Xiaohongshu bar inside the current video note and removes it for 
  const photoReply=vi.fn();env.messages[0]({action:'qiaomuWebMediaSource'},null,photoReply);expect(photoReply).toHaveBeenCalledWith({url:null,info:undefined});
  vi.stubGlobal('location',{href:'https://www.xiaohongshu.com/explore'});await flush();expect(document.querySelector('.qiaomu-web-bar')).toBeNull();
 });
+
+it('mounts the bar on a RED video detail route, which opens the same note layout', async () => {
+ const id='6abc2b40000000000a023366',url=`https://www.xiaohongshu.com/red_video/${id}?xsec_token=token&xsec_source=pc_dual_feed`,canonical=`https://www.xiaohongshu.com/explore/${id}?xsec_token=token&xsec_source=pc_dual_feed`;
+ vi.stubGlobal('location',{href:url});
+ document.body.innerHTML=`<div class="note-detail-mask" note-id="${id}"><div id="noteContainer" data-type="video"><video></video><div class="interaction-container"><div class="note-scroller"><div class="note-content"><h1 id="detail-title">视频</h1></div><div class="comments-container">评论</div></div></div></div></div>`;
+ await import('./web-content');await flush();
+ const host=document.querySelector('.qiaomu-web-bar')!;expect(host.parentElement?.className).toBe('note-scroller');expect(host.previousElementSibling?.className).toBe('note-content');
+ const reply=vi.fn();env.messages[0]({action:'qiaomuWebMediaSource'},null,reply);expect(reply).toHaveBeenCalledWith(expect.objectContaining({url:canonical}));
+});

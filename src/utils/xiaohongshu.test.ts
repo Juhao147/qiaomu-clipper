@@ -9,6 +9,8 @@ import { webMediaAddress, currentWebMediaAddress } from './web-media-page';
 import { siteOf } from './study-sites';
 const id = '6abc2b40000000000a023366';
 const url = `https://www.xiaohongshu.com/explore/${id}`;
+// The RED section lists videos under its own route, but opens the same note detail.
+const red = `https://www.xiaohongshu.com/red_video/${id}?xsec_token=token%3D&xsec_source=pc_dual_feed`;
 const media = 'https://sns-video-bd.xhscdn.com/stream/1/fixture.mp4';
 function doc(type = 'normal') {
  const d = new DOMParser().parseFromString(`<aside>推荐内容</aside><div class="note-detail-mask" note-id="${id}"><div id="noteContainer" data-type="${type}"><div class="author"><a class="username">作者</a></div><h1 id="detail-title">测试笔记</h1><div id="detail-desc">第一行\n第二行 #话题<img alt="[笑]" src="https://picasso-static.xiaohongshu.com/emoji.png"><script>bad()</script></div><div class="note-slider-img"><img src="https://sns-webpic-qc.xhscdn.com/a.webp"></div><div class="note-slider-img"><img src="https://sns-webpic-qc.xhscdn.com/a.webp"></div><div class="note-slider-img"><img src="https://sns-webpic-qc.xhscdn.com/b.webp"></div><div class="comments-container">评论噪音<img src="https://sns-avatar.xhscdn.com/avatar.png"></div></div></div>`, 'text/html');
@@ -18,8 +20,10 @@ describe('Xiaohongshu notes', () => {
  it('normalizes detail routes, keeps only access parameters, rejects feeds and lookalikes', () => {
   expect(xhsAddress(url+'?xsec_token=token%3D&xsec_source=pc_feed&tracking=1#comments')).toBe(url+'?xsec_token=token%3D&xsec_source=pc_feed');
   expect(xhsAddress(`https://www.xiaohongshu.com/discovery/item/${id}`)).toBe(url);
+  expect(xhsAddress(red)).toBe(url+'?xsec_token=token%3D&xsec_source=pc_dual_feed');
   expect(webMediaAddress(url)).toBe(url);
-  for (const bad of ['https://www.xiaohongshu.com/explore','https://www.xiaohongshu.com/user/profile/'+id,url.replace('.com','.com.evil.test'),url.replace('https:','http:'),url.replace('www.','user:pw@www.'),url+'/extra','https://xhslink.com/a/abc']) expect(xhsAddress(bad)).toBeNull();
+  expect(webMediaAddress(red)).toBe(url+'?xsec_token=token%3D&xsec_source=pc_dual_feed');
+  for (const bad of ['https://www.xiaohongshu.com/explore','https://www.xiaohongshu.com/red_video',`https://www.xiaohongshu.com/red_video/${id}/extra`,'https://www.xiaohongshu.com/user/profile/'+id,url.replace('.com','.com.evil.test'),url.replace('https:','http:'),url.replace('www.','user:pw@www.'),url+'/extra','https://xhslink.com/a/abc']) expect(xhsAddress(bad)).toBeNull();
  });
  it('clips only the current note, preserves line breaks and deduplicates carousel images', () => {
   const data=extractXhsNote(doc(),url)!;
@@ -49,6 +53,7 @@ describe('Xiaohongshu notes', () => {
   Object.defineProperty(v,'duration',{value:30});
   expect(readXhsMedia(d,url)).toMatchObject({ok:true,title:'测试笔记',author:'作者',mediaUrl:media,video:true,seconds:30});
   expect(currentWebMediaAddress(d,v,url)).toBe(url);
+  expect(currentWebMediaAddress(d,v,red)).toBe(url+'?xsec_token=token%3D&xsec_source=pc_dual_feed');
   const outside=d.createElement('video');outside.src=media;d.body.prepend(outside);
   expect(currentWebMediaAddress(d,outside,url)).toBeNull();
   expect(isXhsMedia(url,media)).toBe(true);
@@ -61,6 +66,7 @@ describe('Xiaohongshu notes', () => {
   const win={__INITIAL_STATE__:{note:{noteDetailMap:{[id]:{note}}}}};
   const injected=new Function('document','location','window',`return (${snapshotXhsPlayer.toString()})();`);
   expect(injected(d,{href:url},win)).toMatchObject({url,info:{mediaUrl:media,title:'当前视频',seconds:30}});
+  expect(injected(d,{href:red},win)).toMatchObject({url:red,info:{mediaUrl:media,title:'当前视频',seconds:30}});
   note.noteId='111111111111111111111111';expect(injected(d,{href:url},win).info).toBeUndefined();note.noteId=id;
   note.video.mediaV2=JSON.stringify({video:{drm_type:1},stream:{EF4:[stream]}});expect(injected(d,{href:url},win).info).toBeUndefined();
  });

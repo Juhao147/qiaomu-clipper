@@ -39,7 +39,7 @@ it('recommends the engine that runs anywhere when this computer cannot run the A
 it('offers the sherpa-onnx models the helper reports, recommends SenseVoice where Apple ones cannot run, and saves the choice', async () => {
 	helper([engine('mlx', { supported: false }), engine('mlx-qwen3', { supported: false }), engine('faster-whisper'), engine('sensevoice', { installed: true }), engine('paraformer'), engine('qwen3-sherpa')]); await open();
 	expect(recLocal().textContent).toContain('SenseVoice-Small'); expect(recLocal().textContent).toContain('已就绪');
-	expect(Array.from(el<HTMLSelectElement>('asr-default').options).map(o => o.value)).toEqual(['local:auto', 'local:sensevoice', 'local:paraformer', 'local:qwen3-sherpa', 'local:faster-whisper']);
+	expect(Array.from(el<HTMLSelectElement>('asr-default').options).map(o => o.value)).toEqual(['local:auto', 'local:sensevoice', '__add__']);
 	change('asr-default', 'local:sensevoice'); await settled(); expect(saved()).toMatchObject({ mode: 'local', engine: 'sensevoice' }); expect(row('local:sensevoice').textContent).toContain('已安装');
 });
 
@@ -54,11 +54,12 @@ it('says what to do when nothing is set up yet', async () => {
 });
 
 it('has a default way of recognising and one choice per site, each able to follow the default', async () => {
-	expect(Array.from(el<HTMLSelectElement>('asr-default').options).map(o => o.value)).toEqual(['local:auto', 'local:mlx', 'local:mlx-qwen3', 'local:faster-whisper']);
+	expect(Array.from(el<HTMLSelectElement>('asr-default').options).map(o => o.value)).toEqual(['local:auto', 'local:mlx', '__add__']);
 	const sites = Array.from(el('asr-routes').querySelectorAll('select')); expect(sites.map(s => s.id)).toEqual(['asr-route-youtube', 'asr-route-bilibili', 'asr-route-xiaoyuzhou', 'asr-route-file', 'asr-route-web']); expect(sites[0].value).toBe('');
 	change('asr-default', 'local:mlx'); await settled(); expect(saved()).toMatchObject({ mode: 'local', engine: 'mlx' }); expect(row('local:mlx').textContent).toContain('默认');
-	change('asr-route-bilibili', 'local:faster-whisper'); await settled(); expect(saved().routes).toEqual({ bilibili: 'local:faster-whisper' });
+	change('asr-route-bilibili', 'local:mlx'); await settled(); expect(saved().routes).toEqual({ bilibili: 'local:mlx' });
 	change('asr-route-bilibili', ''); await settled(); expect(saved().routes).toEqual({}); // back to following the default
+	change('asr-default', '__add__'); expect(el('asr-modal').style.display).toBe('flex'); expect(el('asr-modal-body').textContent).toContain('本机引擎'); expect(el<HTMLSelectElement>('asr-default').value).toBe('local:mlx');
 });
 
 it('sets a cloud service up in a dialog from the recommendation: fields come filled in, the key is typed, and saving makes it ready everywhere', async () => {
@@ -188,7 +189,7 @@ it('shows the default-enabled login preference and requests missing permission o
 it('recommends only the engines in the helper catalogue on Windows and Intel Macs', async () => {
  helper([engine('faster-whisper')]); await open();
  expect(recLocal().textContent).toContain('faster-whisper');
- expect(Array.from(el<HTMLSelectElement>('asr-default').options).map(o => o.value)).toEqual(['local:auto', 'local:faster-whisper']);
+ expect(Array.from(el<HTMLSelectElement>('asr-default').options).map(o => o.value)).toEqual(['local:auto', '__add__']);
  document.querySelector<HTMLElement>('#asr-add')!.click();
  expect(el('asr-modal-body').textContent).not.toContain('MLX');
 });

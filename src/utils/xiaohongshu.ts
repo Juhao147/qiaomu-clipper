@@ -5,7 +5,7 @@ import { t } from './ui-text';
 // Access parameters are needed to reopen some notes. Keep them, but never tracking or fragments.
 export function xhsAddress(address: string): string | null {
 	try {
-		const u = new URL(address), id = u.pathname.match(/^\/(?:explore|discovery\/item)\/([a-f0-9]{24})\/?$/i)?.[1];
+		const u = new URL(address), id = u.pathname.match(/^\/(?:explore|discovery\/item|red_video)\/([a-f0-9]{24})\/?$/i)?.[1];
 		if (u.protocol !== 'https:' || !['www.xiaohongshu.com', 'xiaohongshu.com'].includes(u.hostname) || u.username || u.password || u.port || !id) return null;
 		const out = new URL(`https://www.xiaohongshu.com/explore/${id.toLowerCase()}`);
 		for (const key of ['xsec_token', 'xsec_source']) { const v = u.searchParams.get(key); if (v && v.length <= 512) out.searchParams.set(key, v); }
@@ -72,7 +72,7 @@ export function readXhsMedia(doc: Document, address: string): WebInfo | undefine
 
 // Serialized into MAIN by scripting.executeScript. No imports or closure references here.
 export function snapshotXhsPlayer(): { url: string; info?: WebInfo } {
-	const u = new URL(location.href), id = u.pathname.match(/^\/(?:explore|discovery\/item)\/([a-f0-9]{24})\/?$/i)?.[1];
+	const u = new URL(location.href), id = u.pathname.match(/^\/(?:explore|discovery\/item|red_video)\/([a-f0-9]{24})\/?$/i)?.[1];
 	if (u.protocol !== 'https:' || !['www.xiaohongshu.com', 'xiaohongshu.com'].includes(u.hostname) || u.username || u.password || u.port || !id) return { url: '' };
 	const root = document.querySelector('#noteContainer');
 	if (!root || root.closest('[note-id]')?.getAttribute('note-id') !== id || root.getAttribute('data-type') !== 'video') return { url: '' };
