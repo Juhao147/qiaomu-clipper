@@ -2059,6 +2059,36 @@
 	"subtitleGenBusy": {
 		"message": "Une autre vidéo est en cours de traitement. Réessayez lorsqu'elle sera terminée."
 	},
+	"subtitleGenBusyOther": {
+		"message": "Une autre vidéo génère des sous-titres : {who}"
+	},
+	"subtitleGenBusyQueued": {
+		"message": "En file d'attente : démarrera quand {who} aura terminé"
+	},
+	"subtitleGenBusyStop": {
+		"message": "L'arrêter et traiter cette vidéo"
+	},
+	"subtitleGenBusyQueue": {
+		"message": "Mettre cette vidéo en file"
+	},
+	"subtitleGenBusyUnqueue": {
+		"message": "Quitter la file"
+	},
+	"subtitleGenElapsed": {
+		"message": "Écoulé : {time}"
+	},
+	"subtitleGenTiming": {
+		"message": "Terminé · audio {audio} · durée {total} (préparation {prepare} · reconnaissance {recognize})"
+	},
+	"transcriptTiming": {
+		"message": "Transcription en {0}"
+	},
+	"transcriptPrepare": {
+		"message": "Préparation {0}"
+	},
+	"transcriptRecognize": {
+		"message": "Reconnaissance {0}"
+	},
 	"subtitleGenCopy": {
 		"message": "Copier la commande"
 	},

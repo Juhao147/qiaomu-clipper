@@ -67,6 +67,10 @@ describe('Xiaohongshu notes', () => {
   const injected=new Function('document','location','window',`return (${snapshotXhsPlayer.toString()})();`);
   expect(injected(d,{href:url},win)).toMatchObject({url,info:{mediaUrl:media,title:'当前视频',seconds:30}});
   expect(injected(d,{href:red},win)).toMatchObject({url:red,info:{mediaUrl:media,title:'当前视频',seconds:30}});
+  // The combined MP4 already carries its sound; a separate audio track would make the reader play it twice.
+  note.video.mediaV2=JSON.stringify({video:{duration:30},stream:{EF4:[stream]},audio_stream:{audio:[{audio_codec:'aac',master_url:'https://sns-video-bd.xhscdn.com/a.mp4',size:1}]}});
+  const muxed=injected(d,{href:url},win).info; expect(muxed).toMatchObject({mediaUrl:media}); expect(muxed.audioUrl).toBeUndefined();
+  note.video.mediaV2=JSON.stringify({video:{duration:30},stream:{EF4:[stream]}});
   note.noteId='111111111111111111111111';expect(injected(d,{href:url},win).info).toBeUndefined();note.noteId=id;
   note.video.mediaV2=JSON.stringify({video:{drm_type:1},stream:{EF4:[stream]}});expect(injected(d,{href:url},win).info).toBeUndefined();
  });

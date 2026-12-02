@@ -54,3 +54,7 @@ build/
 
 # Immutable distribution archives (source is in Git).
 releases/
+
+# Windows folder metadata (created by Explorer, not source).
+Desktop.ini
+534F52652F657C591DB27B8F7C4254F0B342C644554D.ico

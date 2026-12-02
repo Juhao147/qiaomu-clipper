@@ -127,6 +127,7 @@ def fetch_full(directory, spec, env, tools):
     base = [tools['yt-dlp'], '--ignore-config', '--no-playlist', '--no-warnings', '--newline', '--no-continue', '--abort-on-unavailable-fragments', '--socket-timeout', '30', '--retries', '3', '--fragment-retries', '3',
             '--match-filter', '!is_live & !has_drm' if spec.get('allowYoutube') else 'extractor_key !~= (?i)youtube & !is_live & !has_drm', '--ffmpeg-location', tools['ffmpeg'],
             '-f', PLAYABLE_VIDEO if spec['video'] else 'ba/b', '--merge-output-format', 'mp4/mkv', '-o', str(directory / 'audio.%(ext)s')]
+    if 'bilibili.com' in spec.get('url', ''): base += ['--user-agent', asr.BROWSER_USER_AGENT]
     def progress(line):
         match = re.search(r'\[download\]\s+([0-9.]+)%', line)
         if match: asr.write_state(directory, state='downloading', progress=min(95, float(match.group(1)) * .95))

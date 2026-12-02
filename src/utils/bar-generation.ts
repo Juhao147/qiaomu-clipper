@@ -2,7 +2,8 @@ import type { PanelSegment } from './youtube-panel-actions';
 import type { TranscriptBar } from './youtube-transcript-bar';
 import type { GenChoice, GenerationActions, GenUi } from './subtitle-generation-panel';
 import { createGeneration, type Generation, type GenerationDeps, type GenerationEvent } from './subtitle-generation';
-import { asrChoose, thisBrowser, type AsrStatus, type InstallTarget } from './asr-client';
+import { saveTranscriptTiming } from './transcript-timing';
+import { asrChoose, isRunning, thisBrowser, type AsrStatus, type InstallTarget } from './asr-client';
 
 import browser from './browser-polyfill';
 import { t } from './ui-text';
@@ -64,17 +65,54 @@ export function createBarGeneration(options: BarGenerationOptions): BarGeneratio
 	const uiByKey = new Map<string, GenUi>();
  // A cancellation is a request to reconsider this video's model, not a change to global defaults.
  const cancelledKeys = new Set<string>(); let revision = 0; let jobKey = '', lastLanguage = savedLanguage(), pendingTarget: InstallTarget | undefined, selected = '', via = '', force = false, generation: Generation;
+	// The helper runs one job at a time. When it is busy, this is the task in the way; `waiting` means the viewer chose
+	// to queue instead of stopping it. The page keeps watching, so the queued video starts as soon as that task ends.
+	let other: { id: string; label: string } | undefined, otherTimer: ReturnType<typeof setTimeout> | undefined, waiting = false;
+	const PLATFORMS: Record<string, string> = { bilibili: 'Bilibili', youtube: 'YouTube', xiaoyuzhou: '小宇宙', web: 'Web', file: 'File', rss: 'RSS' };
+	const otherLabel = (key: string) => {
+		const parts = key.split(':'); const platform = PLATFORMS[parts[0]] ?? parts[0];
+		return platform && parts[1] && (parts[0] === 'bilibili' || parts[0] === 'youtube') ? `${platform} · ${parts[1]}` : platform;
+	};
+	const stopWatching = () => { if (otherTimer !== undefined) { clearTimeout(otherTimer); otherTimer = undefined; } };
 	const sync = () => { const key = options.videoKey(); options.bar()?.setGeneration((key && uiByKey.get(key)) || null); };
 	const set = (key: string, ui: GenUi | null) => { if (ui) uiByKey.set(key, ui); else uiByKey.delete(key); sync(); };
 	const language = () => lastLanguage === 'auto' ? {} : { language: lastLanguage };
-	const run = (key: string) => { cancelledKeys.delete(key); options.onJob?.(key); set(key, { kind: 'running', stage: '', progress: 0, modelDownload: false, via }); generation.run(key, { ...language(), ...(force ? { force: true } : {}) }); };
+	const run = (key: string) => { stopWatching(); other = undefined; waiting = false; cancelledKeys.delete(key); options.onJob?.(key); set(key, { kind: 'running', stage: '', progress: 0, modelDownload: false, via }); generation.run(key, { ...language(), ...(force ? { force: true } : {}) }); };
+	// Watch the task in the way without taking its lines: update the progress it shows, and when it ends either start
+	// the queued video or put the plain offer back. Polling is page-scoped, so leaving the page drops the queue.
+	const watchOther = (key: string, delay = 1000) => {
+		stopWatching();
+		if (!other || jobKey !== key) return;
+		otherTimer = setTimeout(() => { void (async () => {
+			const id = other?.id; if (!id || jobKey !== key) return;
+			const job = await generation.otherJob(id);
+			if (!other || other.id !== id || jobKey !== key) return;
+			const ui = uiByKey.get(key);
+			if (!job) { watchOther(key, 1500); return; }
+			if (!isRunning(job.state)) {
+				other = undefined; waiting = false; stopWatching();
+				// The viewer asked for this video before the other task ended, so start it now. If they already took the
+				// panel down, just put the plain offer back.
+				if (ui?.kind === 'busy') run(key); else set(key, null);
+				return;
+			}
+			if (ui?.kind === 'busy') set(key, { ...ui, progress: job.progress, recommended: job.progress < 18 ? 'now' : 'queue' });
+			watchOther(key, 1000);
+		})(); }, delay);
+	};
 	const onEvent = (event: GenerationEvent) => {
 		const key = jobKey; if (!key) return;
 		switch (event.phase) {
-			case 'needs-setup': set(key, { kind: 'setup', reason: event.reason, hints: event.hints }); break;
+			case 'needs-setup':
+				if (event.reason === 'busy' && event.jobId) {
+					stopWatching(); waiting = false; other = { id: event.jobId, label: otherLabel(event.videoKey ?? '') };
+					set(key, { kind: 'busy', who: other.label, waiting: false, recommended: 'now' });
+					watchOther(key, 600);
+				} else { stopWatching(); other = undefined; waiting = false; set(key, { kind: 'setup', reason: event.reason, hints: event.hints }); }
+				break;
 			case 'running': if (!force) options.apply(key, event.segments, false); // when remaking, the existing lines stay until the new ones are done
-				 set(key, { kind: 'running', stage: event.stage, progress: event.progress, processedSec: event.processedSec, totalSec: event.totalSec, modelDownload: event.modelDownload, via }); break;
-			case 'done': options.apply(key, event.segments, true); options.save(key, event.segments); set(key, { kind: 'generated', ...(via ? { via } : {}) }); break;
+				 set(key, { kind: 'running', stage: event.stage, progress: event.progress, processedSec: event.processedSec, totalSec: event.totalSec, modelDownload: event.modelDownload, via, elapsedSec: event.elapsedSec }); break;
+			case 'done': options.apply(key, event.segments, true); options.save(key, event.segments); if (event.timing) void saveTranscriptTiming(key, event.timing); set(key, { kind: 'generated', ...(via ? { via } : {}), ...(event.timing ? { timing: event.timing } : {}) }); break;
 			case 'failed': if (!force) options.revert(key); set(key, { kind: 'failed', error: event.error, code: event.code }); break;
 			case 'cancelled': cancelledKeys.add(key); if (force) set(key, { kind: 'generated' }); else { options.revert(key); set(key, null); } break;
 			case 'installing': set(key, { kind: 'installing', stage: event.stage, progress: event.progress }); break;
@@ -107,7 +145,7 @@ export function createBarGeneration(options: BarGenerationOptions): BarGeneratio
 			set(key, { kind: 'running', stage: '', progress: 0, modelDownload: false });
 			generation.run(key, { jobId });
 		},
-		reset() { ++revision; generation.dispose(); jobKey = ''; uiByKey.clear(); },
+		reset() { stopWatching(); other = undefined; waiting = false; ++revision; generation.dispose(); jobKey = ''; uiByKey.clear(); },
 		actions: {
 			request: () => {
 				const key = options.videoKey(), failed = Boolean(key && uiByKey.get(key)?.kind === 'failed');
@@ -133,6 +171,25 @@ export function createBarGeneration(options: BarGenerationOptions): BarGeneratio
 			// The viewer closed the dialog without choosing: back to the plain offer.
 			dismiss() { const key = options.videoKey(); ++revision; jobKey = ''; if (key) set(key, null); },
 			cancel() { ++revision; generation.cancel(); },
+			// Stop the other video's task and start this one. The helper records the cancellation before replying, so the
+			// request that follows is no longer refused as busy.
+			preempt() {
+				const key = jobKey; if (!key || !other) return;
+				const id = other.id; stopWatching(); other = undefined; waiting = false;
+				set(key, { kind: 'running', stage: '', progress: 0, modelDownload: false, via });
+				void generation.cancelOther(id).catch(() => false).then(() => { if (jobKey === key) run(key); });
+			},
+			// Wait for it instead: this page starts the video as soon as the other task ends.
+			queue() {
+				const key = jobKey, ui = key ? uiByKey.get(key) : undefined;
+				if (!key || !other || ui?.kind !== 'busy' || ui.waiting) return;
+				waiting = true; set(key, { ...ui, waiting: true, recommended: 'queue' }); watchOther(key, 500);
+			},
+			unqueue() {
+				const key = jobKey, ui = key ? uiByKey.get(key) : undefined;
+				if (!key || !other || ui?.kind !== 'busy') return;
+				waiting = false; stopWatching(); other = undefined; set(key, null);
+			},
 			// The viewer agreed to lend this browser's login for this one download.
 			async confirmWithLogin() { const key = options.videoKey(); if (!key) return;
 				// Lending the browser's login needs a permission the viewer gives once, in the settings (the local edition already has it).

@@ -21,6 +21,16 @@ it.each([
  expect(getComputedStyle(row).position).toBe('sticky');
 });
 
+it('shows the audio length and the time it took next to the transcript title', () => {
+ const transcript = document.createElement('div'); document.body.append(transcript);
+ heading.showTranscriptTiming(transcript, { totalSec: 1512, prepareSec: 1409, recognizeSec: 103, audioSec: 2538 }, (_, zh) => zh);
+ const node = transcript.querySelector<HTMLElement>('.qiaomu-transcript-timing')!;
+ expect(node.textContent).toBe('42:18 · 转写用时 25:12');
+ expect(node.title).toBe('准备 23:29 · 识别 1:43');
+ heading.showTranscriptTiming(transcript, undefined, (_, zh) => zh);
+ expect(transcript.querySelector('.qiaomu-transcript-timing')).toBeNull();
+});
+
 it('uses the bounded backdrop rather than the full sticky offset', () => {
  const transcript = document.createElement('div'); document.body.append(transcript); heading.transcriptHeadingTools(transcript);
  expect(document.getElementById('transcript-heading-style')!.textContent).toContain('height:var(--transcript-heading-cover,0px)');

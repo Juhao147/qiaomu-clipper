@@ -5,13 +5,16 @@ The native host starts a job as a detached worker (`asr.py worker <job dir>`) an
 the job's files, so the browser only ever talks to the host. HLS downloads use a short-lived, token-protected loopback relay. Audio never leaves the
 machine and is deleted when the job ends; only the text of the result is kept (a cache keyed by the video).
 """
-import base64, hashlib, json, os, platform, re, shutil, signal, subprocess, sys, tempfile, time, uuid
+import base64, hashlib, json, os, platform, re, shutil, signal, subprocess, sys, tempfile, threading, time, urllib.request, uuid
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import asr_engines as eng
 import asr_context
 
+# Bilibili's PCDN (mcdn) throttles yt-dlp's own User-Agent to about 65 KiB/s. The same audio URL with an ordinary
+# browser User-Agent came down at about 15 MiB/s in a local measurement, so Bilibili downloads identify as a browser.
+BROWSER_USER_AGENT = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/136.0 Safari/537.36'
 MAX_DURATION = 4 * 3600
 JOB_KEEP_SECONDS = 3 * 86400
 RESULT_KEEP_SECONDS = 60 * 86400
@@ -970,6 +973,82 @@ def stream(command, env, on_line, tail=20):
                 if not line.strip(): continue
                 lines.append(line); lines = lines[-tail:]; on_line(line)
         return process.wait(), lines
+def media_size(url, headers):
+    """The full length of a direct media URL, asking for one byte when HEAD is not supported."""
+    try:
+        with urllib.request.urlopen(urllib.request.Request(url, headers=headers, method='HEAD'), timeout=20) as response:
+            length = int(response.headers.get('Content-Length') or 0)
+            if length: return length
+    except Exception: pass
+    try:
+        with urllib.request.urlopen(urllib.request.Request(url, headers={**headers, 'Range': 'bytes=0-0'}), timeout=20) as response:
+            match = re.search(r'/(\d+)\s*$', response.headers.get('Content-Range') or '')
+            if match: return int(match.group(1))
+    except Exception: pass
+    return 0
+def ranged_audio(directory, url, headers, total, ext):
+    """Fetch one direct audio URL over several connections and join the parts in order.
+
+    Bilibili hands out slow PCDN nodes that throttle a single connection to roughly 100 KiB/s while still answering
+    byte ranges, so eight connections turn a 7-minute download into well under a minute. Returns None on any failure;
+    the caller then uses yt-dlp's ordinary downloader.
+    """
+    parts = max(1, min(8, (total + 4 * 1024 * 1024 - 1) // (4 * 1024 * 1024)))
+    step = (total + parts - 1) // parts
+    state = {'done': 0}; lock = threading.Lock(); failed = threading.Event(); last = [0.0]
+    def note(size):
+        with lock:
+            state['done'] += size; value = state['done']; now = time.time(); report = now - last[0] >= 0.5
+            if report: last[0] = now
+        if report: write_state(directory, state='downloading', stage='正在下载音频', progress=round(min(14.9, value / total * 15), 1))
+    def fetch(index, start, end):
+        path = directory / f'audio.part{index}'; expected = end - start + 1
+        for attempt in range(3):
+            try:
+                request = urllib.request.Request(url, headers={**headers, 'Range': f'bytes={start}-{end}'})
+                with urllib.request.urlopen(request, timeout=30) as response:
+                    if response.status != 206: raise RuntimeError('CDN 不支持分段下载')
+                    with open(path, 'wb') as out:
+                        while True:
+                            chunk = response.read(262144)
+                            if not chunk: break
+                            out.write(chunk); note(len(chunk))
+                if path.stat().st_size == expected: return
+                raise RuntimeError('分段下载不完整')
+            except Exception:
+                path.unlink(missing_ok=True)
+                if attempt == 2: failed.set(); return
+                time.sleep(1 + attempt)
+    threads = [threading.Thread(target=fetch, args=(index, index * step, min(total, (index + 1) * step) - 1)) for index in range(parts)]
+    for thread in threads: thread.start()
+    for thread in threads: thread.join()
+    if failed.is_set():
+        for path in directory.glob('audio.part*'): path.unlink(missing_ok=True)
+        return None
+    audio = directory / f'audio.{ext}'
+    with open(audio, 'wb') as out:
+        for index in range(parts):
+            path = directory / f'audio.part{index}'
+            with open(path, 'rb') as part: shutil.copyfileobj(part, out)
+            path.unlink()
+    if audio.stat().st_size != total: audio.unlink(missing_ok=True); return None
+    write_state(directory, state='downloading', stage='正在下载音频', progress=15)
+    return audio
+def download_bilibili(directory, spec, env, tools, cookie_args):
+    """Ask yt-dlp for the signed audio URL, then fetch that URL in parallel. None means "use the ordinary path"."""
+    command = [tools['yt-dlp'], '--no-playlist', '--no-warnings', '--skip-download', '--dump-single-json', '-f', 'bestaudio/best', '--user-agent', BROWSER_USER_AGENT] + cookie_args + [spec['url']]
+    reply = subprocess.run(command, env=env, capture_output=True, text=True, encoding='utf8', errors='replace', timeout=180)
+    if reply.returncode: return None
+    try: info = json.loads(reply.stdout)
+    except ValueError: return None
+    if not info or info.get('is_live') or info.get('fragments') or not info.get('url'): return None
+    if str(info.get('protocol') or '').split('+')[0] not in ('http', 'https'): return None
+    headers = {key: value for key, value in (info.get('http_headers') or {}).items() if isinstance(key, str) and isinstance(value, str)}
+    headers.setdefault('User-Agent', BROWSER_USER_AGENT)
+    total = int(info.get('filesize') or info.get('filesize_approx') or 0) or media_size(info['url'], headers)
+    if total <= 0: return None
+    atomic_json(directory / 'audio.info.json', info, durable=False)
+    return ranged_audio(directory, info['url'], headers, total, info.get('ext') or 'm4a')
 def download(directory, spec, env, tools):
     pattern = re.compile(r'\[download\]\s+([0-9.]+)%')
     if spec['videoKey'].startswith('xiaoyuzhou:'): return download_podcast(directory, spec)
@@ -978,10 +1057,23 @@ def download(directory, spec, env, tools):
     if spec['videoKey'].startswith('web:') and spec.get('mediaUrl') and xiaoe_media(spec['url'], spec['mediaUrl']): return download_hls(directory, spec, env, tools)
     if spec['videoKey'].startswith('web:') and spec.get('mediaUrl'): return download_page_media(directory, spec)
     command = [tools['yt-dlp'], '--no-playlist', '--no-warnings', '--newline', '--no-continue', '--retries', '4', '--fragment-retries', '4', '-f', 'bestaudio/best', '--write-info-json', '-o', str(directory / 'audio.%(ext)s')]
+    if spec['videoKey'].startswith('bilibili:'): command += ['--user-agent', BROWSER_USER_AGENT]
     cookie_args = []
     if spec.get('cookiesFile') and (directory / 'cookies.txt').is_file(): cookie_args = ['--cookies', str(directory / 'cookies.txt')]
     elif spec.get('cookies') in COOKIE_BROWSERS: cookie_args = ['--cookies-from-browser', spec['cookies']]
     command += cookie_args
+    # Bilibili's PCDN nodes throttle one connection; ranges over several connections avoid waiting minutes for audio
+    # that is only tens of megabytes. Any failure falls through to the ordinary yt-dlp download below.
+    if spec['videoKey'].startswith('bilibili:'):
+        try: audio = download_bilibili(directory, spec, env, tools, cookie_args)
+        except Exception as error:
+            audio = None; print(f'[asr] Parallel download failed ({type(error).__name__}: {str(error)[:160]}); using yt-dlp', flush=True)
+        if audio:
+            info = read_json(directory / 'audio.info.json')
+            if info: save_meta(directory, asr_context.from_ytdlp(info))
+            print('[asr] Bilibili audio fetched with parallel ranges', flush=True)
+            return audio
+        for leftover in directory.glob('audio.part*'): leftover.unlink(missing_ok=True)
     command.append(spec['url'])
     def progress(line):
         match = pattern.search(line)

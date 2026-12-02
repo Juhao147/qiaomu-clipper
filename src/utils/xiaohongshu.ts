@@ -91,13 +91,15 @@ export function snapshotXhsPlayer(): { url: string; info?: WebInfo } {
 	streams.sort((a, b) => (a.size || Infinity) - (b.size || Infinity));
 	const file = streams.map(s => safe(s.master_url || s.masterUrl)).find(Boolean) || safe(player.currentSrc);
 	if (!file || !new URL(file).pathname.endsWith('.mp4')) return { url: '' };
-	const audio = (Object.values(media?.audio_stream || {}).flat() as any[]).filter(s => s?.audio_codec === 'aac').sort((a,b) => (a.size || Infinity) - (b.size || Infinity)).map(s => safe(s.master_url)).find(Boolean);
+	// The chosen MP4 is a combined stream (the candidates above all declare an audio codec), and the page's own
+	// video element plays that same file. Handing the reader a second audio track would play the sound twice, which
+	// sounds like an echo; the separate `audio_stream` is only useful for sites that stream picture and sound apart.
 	const title = String(note.title || note.desc || '').split('\n')[0].slice(0, 120) || '小红书';
 	const poster = note.imageList?.[0]?.urlDefault;
 	let thumbnail: string | null = null;
 	try { const p = new URL(poster); if (p.protocol === 'https:' && !p.username && !p.password && !p.port && p.hostname.endsWith('.xhscdn.com')) thumbnail = p.href; } catch { /* no cover */ }
 	return { url: u.href, info: { ok: true, title, author: String(note.user?.nickname || '').slice(0, 200), description: String(note.desc || '').slice(0, 6000),
-		site: '小红书', video: true, mediaUrl: file, ...(audio ? { audioUrl: audio } : {}), thumbnail,
+		site: '小红书', video: true, mediaUrl: file, thumbnail,
 		seconds: Number.isFinite(player.duration) ? player.duration : Number(media?.video?.duration) || null } };
 }
 

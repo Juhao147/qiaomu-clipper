@@ -2059,6 +2059,36 @@
 	"subtitleGenBusy": {
 		"message": "別の動画を処理中です。完了後にもう一度お試しください。"
 	},
+	"subtitleGenBusyOther": {
+		"message": "別の動画の字幕を生成中です：{who}"
+	},
+	"subtitleGenBusyQueued": {
+		"message": "待機中：{who} の完了後に自動で開始します"
+	},
+	"subtitleGenBusyStop": {
+		"message": "それを停止してこの動画を先に"
+	},
+	"subtitleGenBusyQueue": {
+		"message": "待機して順番を待つ"
+	},
+	"subtitleGenBusyUnqueue": {
+		"message": "待機をやめる"
+	},
+	"subtitleGenElapsed": {
+		"message": "経過 {time}"
+	},
+	"subtitleGenTiming": {
+		"message": "完了 · 音声 {audio} · 所要 {total}（準備 {prepare} · 認識 {recognize}）"
+	},
+	"transcriptTiming": {
+		"message": "文字起こし所要 {0}"
+	},
+	"transcriptPrepare": {
+		"message": "準備 {0}"
+	},
+	"transcriptRecognize": {
+		"message": "認識 {0}"
+	},
 	"subtitleGenCopy": {
 		"message": "コマンドをコピー"
 	},

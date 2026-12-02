@@ -29,6 +29,36 @@ it('does not suggest installation or configuration while another task is busy', 
  expect(setup).not.toHaveBeenCalled();
 });
 
+it('shows wall-clock time while running and after finishing, with the setup/recognition split', () => {
+ const panel = buildGenerationPanel(document, generationStrings((_, zh) => zh), { request: vi.fn(), confirm: vi.fn(), cancel: vi.fn() });
+ panel.show({ kind: 'running', stage: 'transcribing', progress: 30, processedSec: 40, totalSec: 2538, modelDownload: false, via: 'SenseVoice', elapsedSec: 754 });
+ expect(panel.element.textContent).toContain('已用 12:34');
+ panel.show({ kind: 'generated', timing: { totalSec: 1512, prepareSec: 1409, recognizeSec: 103, audioSec: 2538 } });
+ expect(panel.element.textContent).toContain('音频 42:18');
+ expect(panel.element.textContent).toContain('用时 25:12');
+ expect(panel.element.textContent).toContain('准备 23:29');
+ expect(panel.element.textContent).toContain('识别 1:43');
+});
+
+it('lets the viewer stop the other video or queue this one, and waits in place', () => {
+ const preempt = vi.fn(), queue = vi.fn(), unqueue = vi.fn();
+ const panel = buildGenerationPanel(document, generationStrings((_, zh) => zh), { request: vi.fn(), setup: vi.fn(), confirm: vi.fn(), cancel: vi.fn(), preempt, queue, unqueue });
+ panel.show({ kind: 'busy', who: 'Bilibili · BV1AA1rzHEZH', waiting: false, progress: 11, recommended: 'now' });
+ expect(panel.element.textContent).toContain('另一个视频正在生成字幕：Bilibili · BV1AA1rzHEZH 11%');
+ let buttons = Array.from(panel.element.querySelectorAll('button'));
+ expect(buttons.map(button => button.textContent)).toEqual(['停掉它，先转写这个', '排队，等它完成']);
+ expect(buttons[0].className).toContain('is-primary');
+ buttons[0].click(); expect(preempt).toHaveBeenCalledOnce();
+ panel.show({ kind: 'busy', who: 'Bilibili · BV1AA1rzHEZH', waiting: false, progress: 60, recommended: 'queue' });
+ buttons = Array.from(panel.element.querySelectorAll('button'));
+ expect(buttons[1].className).toContain('is-primary');
+ panel.show({ kind: 'busy', who: 'Bilibili · BV1AA1rzHEZH', waiting: true, progress: 60, recommended: 'queue' });
+ expect(panel.element.textContent).toContain('已排队，等 Bilibili · BV1AA1rzHEZH 完成后自动开始');
+ buttons = Array.from(panel.element.querySelectorAll('button'));
+ expect(buttons.map(button => button.textContent)).toEqual(['取消排队']);
+ buttons[0].click(); expect(unqueue).toHaveBeenCalledOnce();
+});
+
 it('shows a styled direct pkg link and recheck on Mac without starting recognition on download', () => {
  const platform = vi.spyOn(navigator, 'platform', 'get').mockReturnValue('MacIntel');
  const request = vi.fn(), setup = vi.fn();

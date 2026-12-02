@@ -46,6 +46,18 @@ it('asks for setup when the helper is missing, outdated, lacks tools or is busy,
 	expect(events[0]).toMatchObject({ phase: 'failed', error: 'bad-request' });
 });
 
+it('passes along the task that made the helper busy and can inspect or stop it', async () => {
+	const other = 'c'.repeat(32), videoKey = 'bilibili:BV1AA1rzHEZH:1';
+	const poll = vi.fn(async () => job({ id: other, videoKey, progress: 11 }));
+	const { full, generation } = make({ start: vi.fn(async () => ({ ok: false as const, error: 'busy', jobId: other, videoKey })), poll });
+	generation.run(KEY); await settle();
+	expect(events[0]).toMatchObject({ phase: 'needs-setup', reason: 'busy', jobId: other, videoKey });
+	expect(await generation.otherJob(other)).toMatchObject({ id: other, progress: 11 });
+	expect(poll).toHaveBeenCalledWith(other, Number.MAX_SAFE_INTEGER);
+	expect(await generation.cancelOther(other)).toBe(true);
+	expect(full.cancel).toHaveBeenCalledWith(other);
+});
+
 it('prepare() reports what is missing and only returns a status when generation can start', async () => {
 	expect(await make({}).generation.prepare()).toMatchObject({ ready: true });
 	events = []; expect(await make({ status: vi.fn(async () => ({ ok: true as const, ready: false, missing: ['ffmpeg'], hints: ['brew install ffmpeg'], engine: null, modelDownloadNeeded: false })) }).generation.prepare()).toBeUndefined();

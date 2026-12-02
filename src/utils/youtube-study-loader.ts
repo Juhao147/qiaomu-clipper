@@ -1,6 +1,6 @@
 import { isStorageQuotaError } from './storage-quota';
 import { startStudyPlayback, type StudyPlayback } from './study-playback-handoff';
-import { mountTranscriptRegenerate } from './transcript-heading';
+import { mountTranscriptRegenerate, showTranscriptTiming } from './transcript-heading';
 import { marked } from 'marked';
 import type { ClipPreview } from './clip-preview';
 import { prepareLocalPreviewTranscript } from './local-preview-media';
@@ -20,6 +20,8 @@ import { createTranscriptCache } from './youtube-transcript-cache';
 import { toLines } from './subtitle-generation';
 import { createBarGeneration } from './bar-generation';
 import { buildGenerationPanel, GENERATION_STYLE, type GenUi } from './subtitle-generation-panel';
+import { readTranscriptTiming } from './transcript-timing';
+import type { GenerationTiming } from './subtitle-generation';
 import { generationStrings } from './subtitle-generation-strings';
 
 import { t } from './ui-text';
@@ -98,9 +100,17 @@ export async function startYouTubeStudy(url: string, sourceTabId: number, initia
 	const text = (id: string, zh: string, en: string) => { try { return browser.i18n.getMessage(id) || (/^zh/i.test(navigator.language) ? zh : en); } catch { return /^zh/i.test(navigator.language) ? zh : en; } };
 	if (!document.getElementById('qiaomu-gen-style')) { const style = document.createElement('style'); style.id = 'qiaomu-gen-style'; style.textContent = GENERATION_STYLE; document.head.append(style); }
 	let attachGenerated: (lines: ReturnType<typeof toLines>) => Promise<void> = async () => {};
+	let lastTiming: GenerationTiming | undefined;
 	// The same flow as the transcript bar on the video page: one press starts it once an engine or service is chosen.
 	const generation = createBarGeneration({
-		videoKey: () => key, bar: () => ({ setGeneration: (ui: GenUi | null) => panel.show(ui ?? { kind: 'offer' }) }) as never,
+		videoKey: () => key, bar: () => ({ setGeneration: (ui: GenUi | null) => {
+			panel.show(ui ?? { kind: 'offer' });
+			if (ui?.kind === 'generated' && ui.timing) {
+				lastTiming = ui.timing;
+				const transcript = article.querySelector<HTMLElement>(TRANSCRIPT_SELECTOR);
+				if (transcript) showTranscriptTiming(transcript, lastTiming, text);
+			}
+		} }) as never,
 		apply: (_key, lines, done) => { if (done) { void attachGenerated(lines); } },
 		revert: () => { panel.show({ kind: 'offer' }); },
 		save: (k, lines) => { void genCache?.write(`generated:${k}`, lines).catch(() => { status.textContent = t('本地保存失败，请重试'); }); },
@@ -187,17 +197,17 @@ export async function startYouTubeStudy(url: string, sourceTabId: number, initia
 			studyResult = result;
 			await populate(result);
             const saved = await genCache?.read(`generated:${key}`);
-            if (saved?.length) { await attachGenerated(saved); panel.show({ kind: 'generated' }); return; }
+            if (saved?.length) { lastTiming = await readTranscriptTiming(key); await attachGenerated(saved); panel.show({ kind: 'generated' }); return; }
 			if (!transcript || !transcriptText(content)) {
 				// Nothing from the platform: a transcript generated on this computer earlier is used instead.
 				const made = await genCache?.read(`generated:${key}`);
-				if (made) { await attachGenerated(made); panel.show({ kind: 'generated' }); return; }
+				if (made) { lastTiming = await readTranscriptTiming(key); await attachGenerated(made); panel.show({ kind: 'generated' }); return; }
 				shell?.ready();
 				if (clip) clip.disabled = false;
 				throw new Error(t('暂未获取到字幕，视频可能没有字幕或尚未加载完成，请重试'));
 			}
 			await Reader.attachYouTubeTranscript(document, transcript, nextTitle, shell?.chat);
-			loaded = true; panel.show(null); mountRegenerate();
+			loaded = true; panel.show(null); mountRegenerate(); showTranscriptTiming(transcript, lastTiming, text);
 			let currentContent = result.content;
 			mountStudyCaptionLanguage(article, captionLanguages, captionSelected, async language => {
 				const answer = await browser.runtime.sendMessage({ action: 'qiaomuStudyTranscript', sourceTabId, url, language }) as { html?: string; selected?: string };
@@ -209,7 +219,7 @@ export async function startYouTubeStudy(url: string, sourceTabId: number, initia
 				previous.replaceWith(next.cloneNode(true));
 				await populate({ ...result, content: source.innerHTML }); currentContent = source.innerHTML;
 				article.dispatchEvent(new CustomEvent('qiaomu-transcript-replaced')); article.querySelector(TRANSCRIPT_SELECTOR)?.remove();
-				await Reader.attachYouTubeTranscript(document, next, nextTitle, shell?.chat); mountRegenerate();
+				await Reader.attachYouTubeTranscript(document, next, nextTitle, shell?.chat); mountRegenerate(); showTranscriptTiming(next, lastTiming, text);
 			});
 			shell?.ready();
 			if (clip) clip.disabled = false;
@@ -236,7 +246,7 @@ export async function startYouTubeStudy(url: string, sourceTabId: number, initia
         await populate({ ...studyResult, content: content.innerHTML });
 		if (loaded) { article.dispatchEvent(new CustomEvent('qiaomu-transcript-replaced')); article.querySelector(TRANSCRIPT_SELECTOR)?.remove(); }
 		await Reader.attachYouTubeTranscript(document, transcript, document.title, shell?.chat);
-		loaded = true; mountRegenerate(); status.textContent = ''; retry.hidden = true; shell?.ready(); if (clip) clip.disabled = false;
+		loaded = true; mountRegenerate(); showTranscriptTiming(transcript, lastTiming, text); status.textContent = ''; retry.hidden = true; shell?.ready(); if (clip) clip.disabled = false;
 	};
     if (restoredDraft) {
         const content = document.createElement('div'); content.className = 'qiaomu-restored-study';

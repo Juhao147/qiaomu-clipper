@@ -2059,6 +2059,36 @@
 	"subtitleGenBusy": {
 		"message": "Outro vídeo está sendo processado. Tente novamente quando terminar."
 	},
+	"subtitleGenBusyOther": {
+		"message": "Outro vídeo está gerando legendas: {who}"
+	},
+	"subtitleGenBusyQueued": {
+		"message": "Na fila: começa quando {who} terminar"
+	},
+	"subtitleGenBusyStop": {
+		"message": "Parar e usar este vídeo"
+	},
+	"subtitleGenBusyQueue": {
+		"message": "Colocar este vídeo na fila"
+	},
+	"subtitleGenBusyUnqueue": {
+		"message": "Sair da fila"
+	},
+	"subtitleGenElapsed": {
+		"message": "Decorrido: {time}"
+	},
+	"subtitleGenTiming": {
+		"message": "Concluído · áudio {audio} · levou {total} (preparo {prepare} · reconhecimento {recognize})"
+	},
+	"transcriptTiming": {
+		"message": "A transcrição levou {0}"
+	},
+	"transcriptPrepare": {
+		"message": "Preparo {0}"
+	},
+	"transcriptRecognize": {
+		"message": "Reconhecimento {0}"
+	},
 	"subtitleGenCopy": {
 		"message": "Copiar comando"
 	},

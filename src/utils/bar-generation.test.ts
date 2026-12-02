@@ -27,6 +27,52 @@ it('asks for a model after failure even when automatic generation was remembered
  expect(shown[shown.length-1]).toMatchObject({kind:'confirm', choices:expect.arrayContaining([expect.objectContaining({value:'cloud:cloud'})])});
 });
 
+it('offers to stop the task in the way or queue this video, and follows the chosen path', async () => {
+	const otherId = 'c'.repeat(32);
+	let starts = 0;
+	const start = vi.fn(async () => { starts += 1; return starts === 1
+		? { ok: false as const, error: 'busy', jobId: otherId, videoKey: OTHER }
+		: job({ state: 'completed', progress: 100, segments: [{ start: 0, end: 2, text: '你好' }], next: 1, language: 'zh' }); });
+	const { gen, full } = make({ start, poll: vi.fn(async () => job({ id: otherId, videoKey: OTHER, progress: 11 })) });
+	gen.actions.request(); await settle(); gen.actions.confirm(); await settle();
+	await vi.advanceTimersByTimeAsync(600); await settle();
+	expect(shown[shown.length - 1]).toMatchObject({ kind: 'busy', who: 'YouTube · dbqweBCynuI', waiting: false, progress: 11, recommended: 'now' });
+	gen.actions.preempt!(); await settle();
+	expect(full.cancel).toHaveBeenCalledWith(otherId);
+	expect(full.start).toHaveBeenCalledTimes(2);
+	expect(saved).toEqual([[KEY, 1]]);
+});
+
+it('starts a queued video when the task in the way ends', async () => {
+	const otherId = 'c'.repeat(32);
+	let otherRunning = true, starts = 0;
+	const start = vi.fn(async () => { starts += 1; return starts === 1
+		? { ok: false as const, error: 'busy', jobId: otherId, videoKey: OTHER }
+		: job({ state: 'completed', progress: 100, segments: [{ start: 0, end: 2, text: '你好' }], next: 1, language: 'zh' }); });
+	const poll = vi.fn(async () => otherRunning ? job({ id: otherId, videoKey: OTHER, progress: 60 }) : job({ id: otherId, videoKey: OTHER, state: 'completed', progress: 100 }));
+	const { gen } = make({ start, poll });
+	gen.actions.request(); await settle(); gen.actions.confirm(); await settle();
+	expect(shown[shown.length - 1]).toMatchObject({ kind: 'busy', waiting: false });
+	gen.actions.queue!(); await settle();
+	expect(shown[shown.length - 1]).toMatchObject({ kind: 'busy', waiting: true });
+	otherRunning = false;
+	await vi.advanceTimersByTimeAsync(600); await settle();
+	expect(start).toHaveBeenCalledTimes(2);
+	expect(saved).toEqual([[KEY, 1]]);
+});
+
+it('leaves the queue without starting anything when asked', async () => {
+	const otherId = 'c'.repeat(32), start = vi.fn(async () => ({ ok: false as const, error: 'busy' as const, jobId: otherId, videoKey: OTHER }));
+	const { gen } = make({ start, poll: vi.fn(async () => job({ id: otherId, videoKey: OTHER, progress: 60 })) });
+	gen.actions.request(); await settle(); gen.actions.confirm(); await settle();
+	gen.actions.queue!(); await settle();
+	gen.actions.unqueue!(); await settle();
+	expect(shown[shown.length - 1]).toBeNull();
+	await vi.advanceTimersByTimeAsync(1500); await settle();
+	expect(start).toHaveBeenCalledTimes(1);
+	expect(shown[shown.length - 1]).toBeNull();
+});
+
 it('checks the helper, asks for confirmation (with the model note), then runs and saves the finished transcript', async () => {
 	const { gen, full } = make();
 	gen.actions.request(); expect(shown[shown.length - 1]).toEqual({ kind: 'checking' }); await settle();

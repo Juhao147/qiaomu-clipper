@@ -2059,6 +2059,36 @@
 	"subtitleGenBusy": {
 		"message": "Another video is being processed. Try again when it finishes."
 	},
+	"subtitleGenBusyOther": {
+		"message": "Another video is generating subtitles: {who}"
+	},
+	"subtitleGenBusyQueued": {
+		"message": "Queued; starts when {who} finishes"
+	},
+	"subtitleGenBusyStop": {
+		"message": "Stop it and use this video"
+	},
+	"subtitleGenBusyQueue": {
+		"message": "Queue this video"
+	},
+	"subtitleGenBusyUnqueue": {
+		"message": "Leave the queue"
+	},
+	"subtitleGenElapsed": {
+		"message": "{time} elapsed"
+	},
+	"subtitleGenTiming": {
+		"message": "Done · audio {audio} · took {total} (setup {prepare} · recognition {recognize})"
+	},
+	"transcriptTiming": {
+		"message": "Transcription took {0}"
+	},
+	"transcriptPrepare": {
+		"message": "Setup {0}"
+	},
+	"transcriptRecognize": {
+		"message": "Recognition {0}"
+	},
 	"subtitleGenCopy": {
 		"message": "Copy command"
 	},

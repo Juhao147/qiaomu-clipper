@@ -2059,6 +2059,36 @@
 	"subtitleGenBusy": {
 		"message": "Ein anderes Video wird gerade verarbeitet. Versuchen Sie es erneut, wenn es fertig ist."
 	},
+	"subtitleGenBusyOther": {
+		"message": "Ein anderes Video erzeugt gerade Untertitel: {who}"
+	},
+	"subtitleGenBusyQueued": {
+		"message": "In der Warteschlange: startet, wenn {who} fertig ist"
+	},
+	"subtitleGenBusyStop": {
+		"message": "Stoppen und dieses Video verwenden"
+	},
+	"subtitleGenBusyQueue": {
+		"message": "Dieses Video einreihen"
+	},
+	"subtitleGenBusyUnqueue": {
+		"message": "Warteschlange verlassen"
+	},
+	"subtitleGenElapsed": {
+		"message": "Verstrichen: {time}"
+	},
+	"subtitleGenTiming": {
+		"message": "Fertig · Audio {audio} · Dauer {total} (Vorbereitung {prepare} · Erkennung {recognize})"
+	},
+	"transcriptTiming": {
+		"message": "Transkription dauerte {0}"
+	},
+	"transcriptPrepare": {
+		"message": "Vorbereitung {0}"
+	},
+	"transcriptRecognize": {
+		"message": "Erkennung {0}"
+	},
 	"subtitleGenCopy": {
 		"message": "Befehl kopieren"
 	},

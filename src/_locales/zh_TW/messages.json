@@ -2044,6 +2044,36 @@
 	"subtitleGenBusy": {
 		"message": "另一個影片正在生成字幕，請等它完成後再試。"
 	},
+	"subtitleGenBusyOther": {
+		"message": "另一個影片正在生成字幕：{who}"
+	},
+	"subtitleGenBusyQueued": {
+		"message": "已排隊，等 {who} 完成後自動開始"
+	},
+	"subtitleGenBusyStop": {
+		"message": "停掉它，先轉寫這個"
+	},
+	"subtitleGenBusyQueue": {
+		"message": "排隊，等它完成"
+	},
+	"subtitleGenBusyUnqueue": {
+		"message": "取消排隊"
+	},
+	"subtitleGenElapsed": {
+		"message": "已用 {time}"
+	},
+	"subtitleGenTiming": {
+		"message": "轉寫完成 · 音訊 {audio} · 耗時 {total}（準備 {prepare} · 辨識 {recognize}）"
+	},
+	"transcriptTiming": {
+		"message": "轉寫耗時 {0}"
+	},
+	"transcriptPrepare": {
+		"message": "準備 {0}"
+	},
+	"transcriptRecognize": {
+		"message": "辨識 {0}"
+	},
 	"subtitleGenCopy": {
 		"message": "複製命令"
 	},

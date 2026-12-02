@@ -2059,6 +2059,36 @@
 	"subtitleGenBusy": {
 		"message": "另一个视频正在生成字幕，请等它完成后再试。"
 	},
+	"subtitleGenBusyOther": {
+		"message": "另一个视频正在生成字幕：{who}"
+	},
+	"subtitleGenBusyQueued": {
+		"message": "已排队，等 {who} 完成后自动开始"
+	},
+	"subtitleGenBusyStop": {
+		"message": "停掉它，先转写这个"
+	},
+	"subtitleGenBusyQueue": {
+		"message": "排队，等它完成"
+	},
+	"subtitleGenBusyUnqueue": {
+		"message": "取消排队"
+	},
+	"subtitleGenElapsed": {
+		"message": "已用 {time}"
+	},
+	"subtitleGenTiming": {
+		"message": "转写完成 · 音频 {audio} · 用时 {total}（准备 {prepare} · 识别 {recognize}）"
+	},
+	"transcriptTiming": {
+		"message": "转写用时 {0}"
+	},
+	"transcriptPrepare": {
+		"message": "准备 {0}"
+	},
+	"transcriptRecognize": {
+		"message": "识别 {0}"
+	},
 	"subtitleGenCopy": {
 		"message": "复制命令"
 	},

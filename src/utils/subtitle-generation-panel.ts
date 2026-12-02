@@ -1,6 +1,6 @@
 import { helperDownloadLink } from './helper-install';
 import { stampOf } from './bilibili-captions';
-import type { SetupReason } from './subtitle-generation';
+import type { SetupReason, GenerationTiming } from './subtitle-generation';
 import { DIALOG_STYLE, buildConfirmDialog, type ConfirmDialog } from './subtitle-generation-dialog';
 
 // The part of the transcript bar that offers, explains and shows the progress of "generate subtitles" for a video that has
@@ -13,14 +13,15 @@ export type GenUi =
 	| { kind: 'confirm'; modelDownload: boolean; cloud?: string; localService?: boolean; choices?: GenChoice[]; selected?: string; install?: { name: string; sizeMb: number }; remember?: boolean }
 	| { kind: 'installing'; stage: string; progress: number }
 	| { kind: 'setup'; reason: SetupReason; hints: string[] }
-	| { kind: 'running'; stage: string; progress: number; processedSec?: number; totalSec?: number; modelDownload: boolean; via?: string }
+	| { kind: 'busy'; who: string; waiting: boolean; progress?: number; recommended: 'now' | 'queue' }
+	| { kind: 'running'; stage: string; progress: number; processedSec?: number; totalSec?: number; modelDownload: boolean; via?: string; elapsedSec?: number }
 	| { kind: 'failed'; error: string; code?: string }
-	| { kind: 'generated'; via?: string };
+	| { kind: 'generated'; via?: string; timing?: GenerationTiming };
 export interface GenerationStrings {
 	offer: string; checking: string; confirm: string; confirmModel: string; start: string; cancel: string; running: string; modelDownloading: string;
-	failed: string; retry: string; languageAuto: string; languageLabel: string; needsLogin: string; loginRetry: string; generated: string; setupHelper: string; setupRecognition: string; setupOffline: string; setupOutdated: string; setupMissing: string; setupBusy: string; setupCloud: string; confirmCloud: string; confirmLocalService: string; copyCommand: string; copied: string; recheck: string; confirmInstall: string; installStart: string; installing: string; installFailed: string; engineLabel: string; dlgTitle: string; dlgSub: string; rememberHint: string; confirmAsk: string; startCloud: string; addService: string; remember: string; regenerate: string; generatedVia: string;
+	failed: string; retry: string; languageAuto: string; languageLabel: string; needsLogin: string; loginRetry: string; generated: string; setupHelper: string; setupRecognition: string; setupOffline: string; setupOutdated: string; setupMissing: string; setupBusy: string; setupCloud: string; confirmCloud: string; confirmLocalService: string; copyCommand: string; copied: string; recheck: string; confirmInstall: string; installStart: string; installing: string; installFailed: string; engineLabel: string; dlgTitle: string; dlgSub: string; rememberHint: string; confirmAsk: string; startCloud: string; addService: string; remember: string; regenerate: string; generatedVia: string; busyOther: string; busyQueued: string; busyStop: string; busyQueue: string; busyUnqueue: string; elapsed: string; timingSummary: string;
 }
-export interface GenerationActions { request: () => void; confirm: (language?: string, remember?: boolean) => void; cancel: () => void; confirmWithLogin?: () => void; choose?: (value: string) => void; setup?: (reason: SetupReason) => void; addService?: () => void; regenerate?: () => void; dismiss?: () => void }
+export interface GenerationActions { request: () => void; confirm: (language?: string, remember?: boolean) => void; cancel: () => void; confirmWithLogin?: () => void; choose?: (value: string) => void; setup?: (reason: SetupReason) => void; addService?: () => void; regenerate?: () => void; dismiss?: () => void; preempt?: () => void; queue?: () => void; unqueue?: () => void }
 // Language names are written in their own language, so they need no translation.
 export const RECOGNITION_LANGUAGES: Array<[string, string]> = [['zh', '中文'], ['en', 'English'], ['ja', '日本語'], ['ko', '한국어'], ['de', 'Deutsch'], ['fr', 'Français'], ['es', 'Español'], ['ru', 'Русский'], ['pt', 'Português'], ['it', 'Italiano']];
 export interface GenerationPanel { element: HTMLElement; show: (ui: GenUi | null) => void; kind: () => GenUi['kind'] | null }
@@ -64,6 +65,14 @@ export function buildGenerationPanel(doc: Document, strings: GenerationStrings, 
 				break;
 			}
 			case 'installing': text.textContent = ui.stage ? `${strings.installing}：${ui.stage}` : strings.installing; meter.hidden = false; fill.style.width = Math.max(2, Math.min(100, ui.progress)) + '%'; row.append(button(strings.cancel, () => actions.cancel())); break;
+			case 'busy': {
+				text.textContent = ui.waiting ? strings.busyQueued.replace('{who}', ui.who) : strings.busyOther.replace('{who}', ui.who) + (ui.progress === undefined ? '' : ` ${Math.round(ui.progress)}%`);
+				if (ui.progress !== undefined) { meter.hidden = false; fill.style.width = Math.max(2, Math.min(100, ui.progress)) + '%'; }
+				if (ui.waiting) row.append(button(strings.busyUnqueue, () => actions.unqueue?.()));
+				else if (actions.preempt && actions.queue) row.append(button(strings.busyStop, () => actions.preempt?.(), ui.recommended === 'now'), button(strings.busyQueue, () => actions.queue?.(), ui.recommended === 'queue'));
+				else row.append(button(strings.recheck, () => actions.request()));
+				break;
+			}
 			case 'setup':
 				text.textContent = setupText(ui.reason); if (ui.hints.length) { code.hidden = false; code.textContent = ui.hints.join('\n'); }
 				if (ui.hints.length) row.append(button(strings.copyCommand, el => { void navigator.clipboard.writeText(ui.hints.join('\n')).then(() => { const old = el.textContent; el.textContent = strings.copied; setTimeout(() => { el.textContent = old; }, 1500); }).catch(() => {}); }));
@@ -74,7 +83,8 @@ export function buildGenerationPanel(doc: Document, strings: GenerationStrings, 
 				row.append(button(strings.recheck, () => actions.request(), !configurable && !ui.hints.length)); break;
 			case 'running': {
 				const progressText = ui.modelDownload ? strings.modelDownloading : [strings.running, ui.via ?? '', ui.totalSec ? `${clock(ui.processedSec ?? 0)} / ${clock(ui.totalSec)}` : ''].filter(Boolean).join(' · ');
-				text.textContent = progressText; meter.hidden = ui.modelDownload; fill.style.width = Math.max(2, Math.min(100, ui.progress)) + '%';
+				text.textContent = progressText + (ui.elapsedSec === undefined ? '' : ` · ${strings.elapsed.replace('{time}', clock(ui.elapsedSec))}`);
+				meter.hidden = ui.modelDownload; fill.style.width = Math.max(2, Math.min(100, ui.progress)) + '%';
 				row.append(button(strings.cancel, () => actions.cancel())); break;
 			}
 			case 'failed':
@@ -83,7 +93,11 @@ export function buildGenerationPanel(doc: Document, strings: GenerationStrings, 
 				row.append(button(strings.retry, () => actions.request(), true));
 				if (actions.regenerate) row.append(button(strings.regenerate, () => actions.regenerate?.()));
 				break;
-			case 'generated': text.textContent = ui.via ? strings.generatedVia.replace('{via}', ui.via) : strings.generated; if (actions.regenerate) row.append(button(strings.regenerate, () => actions.regenerate?.())); break;
+			case 'generated': {
+				const timing = ui.timing && ui.timing.audioSec !== undefined ? strings.timingSummary.replace('{audio}', clock(ui.timing.audioSec)).replace('{total}', clock(ui.timing.totalSec)).replace('{prepare}', clock(ui.timing.prepareSec)).replace('{recognize}', clock(ui.timing.recognizeSec)) : '';
+				text.textContent = timing || (ui.via ? strings.generatedVia.replace('{via}', ui.via) : strings.generated);
+				if (actions.regenerate) row.append(button(strings.regenerate, () => actions.regenerate?.())); break;
+			}
 		}
 	};
 	return { element, show, kind: () => current?.kind ?? null };

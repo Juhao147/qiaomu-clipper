@@ -2059,6 +2059,36 @@
 	"subtitleGenBusy": {
 		"message": "다른 비디오를 처리 중입니다. 완료되면 다시 시도하세요."
 	},
+	"subtitleGenBusyOther": {
+		"message": "다른 동영상의 자막을 생성 중입니다: {who}"
+	},
+	"subtitleGenBusyQueued": {
+		"message": "대기 중: {who} 완료 후 자동으로 시작합니다"
+	},
+	"subtitleGenBusyStop": {
+		"message": "그 작업을 중지하고 이 동영상 먼저"
+	},
+	"subtitleGenBusyQueue": {
+		"message": "대기열에 추가"
+	},
+	"subtitleGenBusyUnqueue": {
+		"message": "대기 취소"
+	},
+	"subtitleGenElapsed": {
+		"message": "{time} 경과"
+	},
+	"subtitleGenTiming": {
+		"message": "완료 · 오디오 {audio} · 소요 {total} (준비 {prepare} · 인식 {recognize})"
+	},
+	"transcriptTiming": {
+		"message": "변환 소요 {0}"
+	},
+	"transcriptPrepare": {
+		"message": "준비 {0}"
+	},
+	"transcriptRecognize": {
+		"message": "인식 {0}"
+	},
 	"subtitleGenCopy": {
 		"message": "명령 복사"
 	},

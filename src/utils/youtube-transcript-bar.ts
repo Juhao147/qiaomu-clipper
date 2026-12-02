@@ -1,3 +1,4 @@
+import browser from './browser-polyfill';
 import { formatSegments, safeFileName, type PanelSegment } from './youtube-panel-actions';
 import { buildDownload, DEFAULT_DOWNLOAD_FORMAT, DOWNLOAD_FORMATS, FORMAT_LABELS, type DownloadFormat, type DownloadPref, type DownloadStrings } from './caption-download';
 import { groupSegments } from './youtube-dom-transcript';
@@ -118,7 +119,27 @@ export function buildTranscriptBar(doc: Document, hooks: BarHooks): TranscriptBa
 		button.addEventListener('pointerup', event => { event.stopPropagation(); if (pressed) { pressed = false; fire(); } });
 		button.addEventListener('click', event => { event.stopPropagation(); fire(); });
 	};
-	// Quiet icon buttons for the strip, and one labelled button for the main action.
+	// The transcript is read for minutes at a time, so it gets its own A−/A+ controls rather than borrowing the video
+	// subtitle overlay's size. The choice is shared by every site (stored once for the whole extension).
+	const SIZE_KEY = 'qiaomuTranscriptFontSize', MIN_SIZE = 12, MAX_SIZE = 22, STEP_SIZE = 2;
+	let lineSize = 13;
+	const sizeButton = (label: string) => { const button = doc.createElement('button'); button.type = 'button'; button.className = 'qiaomu-yt-tool qiaomu-yt-tool-size'; button.textContent = label; button.setAttribute('aria-label', label); return button; };
+	const sizeDown = sizeButton('A−'), sizeUp = sizeButton('A+');
+	const applySize = (value: number, save = true) => {
+		lineSize = Math.max(MIN_SIZE, Math.min(MAX_SIZE, Math.round(value)));
+		list.style.setProperty('--qm-line-size', `${lineSize}px`);
+		sizeDown.disabled = lineSize <= MIN_SIZE; sizeUp.disabled = lineSize >= MAX_SIZE;
+		const hint = `${strings.subtitles} A− / A+`;
+		sizeDown.title = hint; sizeUp.title = hint;
+		if (save) { try { void browser.storage.local.set({ [SIZE_KEY]: lineSize }); } catch { /* a page without storage still resizes */ } }
+	};
+	finder.append(sizeDown, sizeUp);
+	press(sizeDown, () => applySize(lineSize - STEP_SIZE));
+	press(sizeUp, () => applySize(lineSize + STEP_SIZE));
+	applySize(lineSize, false);
+	try {
+		void browser.storage.local.get(SIZE_KEY).then(saved => { const value = saved?.[SIZE_KEY]; if (typeof value === 'number') applySize(value, false); }).catch(() => {});
+	} catch { /* not running as an extension page */ }
 	const tool = (name: Tool | 'toggle', label: string, action: (button: HTMLButtonElement) => void, text = '') => {
 		const button = doc.createElement('button'); button.type = 'button'; button.className = `qiaomu-yt-tool qiaomu-yt-tool-${name}`;
 		button.title = label; button.setAttribute('aria-label', label);
@@ -434,7 +455,7 @@ html button.qiaomu-yt-bar-retry:hover{background:rgba(127,127,127,.28);box-shado
 .qiaomu-yt-bar-clear:focus,.qiaomu-yt-bar-follow:focus{outline:none}.qiaomu-yt-bar-clear:focus-visible,.qiaomu-yt-bar-follow:focus-visible{outline:2px solid var(--qm-accent);outline-offset:-2px}
 .qiaomu-yt-bar-clear svg,.qiaomu-yt-bar-follow svg{display:block;pointer-events:none}
 .qiaomu-yt-bar-listwrap{position:relative}
-.qiaomu-yt-bar-lines{position:relative;max-height:min(60vh,520px);overflow-y:auto;padding:0 0 8px;overscroll-behavior:contain}
+.qiaomu-yt-bar-lines{position:relative;max-height:min(60vh,520px);overflow-y:auto;padding:0 0 8px;overscroll-behavior:contain;font-size:var(--qm-line-size,13px);line-height:1.55}
 .qiaomu-yt-bar-here{position:absolute;inset-inline:0;bottom:12px;margin:0 auto;width:max-content;max-width:90%;padding:0 14px;height:28px;border:1px solid var(--qm-line);border-radius:14px;background:var(--qm-bg);color:var(--qm-fg);font-size:12px;font-weight:500;line-height:26px;cursor:pointer;box-shadow:0 2px 8px rgba(0,0,0,.16)}
 .qiaomu-yt-bar-here[hidden]{display:none}
 .qiaomu-yt-bar-mark{padding:0;border-radius:2px;background:rgba(255,208,0,.45);color:inherit}
@@ -449,7 +470,7 @@ html button.qiaomu-yt-bar-retry:hover{background:rgba(127,127,127,.28);box-shado
 .qiaomu-yt-bar-line:focus{outline:none}.qiaomu-yt-bar-line:focus-visible{outline:2px solid var(--qm-accent);outline-offset:-2px}
 .qiaomu-yt-bar-time{flex:0 0 auto;min-width:3.2em;color:var(--qm-fg2);font-size:12px;font-variant-numeric:tabular-nums}
 .qiaomu-yt-bar-text{min-width:0;overflow-wrap:anywhere}
-.qiaomu-yt-bar-more{margin:6px 14px 0;color:var(--qm-fg2);font-size:12px}
+.qiaomu-yt-tool-size{width:26px;font-size:12px;font-weight:600;letter-spacing:-.5px}.qiaomu-yt-tool-size:disabled{opacity:.35;cursor:default;background:transparent}.qiaomu-yt-bar-more{margin:6px 14px 0;color:var(--qm-fg2);font-size:12px}
 ${GENERATION_STYLE}`;
 
 // Keep the bar as the first thing in the right column of the watch page, or right after `afterSelector` inside it.

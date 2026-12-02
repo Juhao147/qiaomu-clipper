@@ -1,4 +1,4 @@
-import { mountTranscriptRegenerate, transcriptHeadingTools } from './transcript-heading';
+import { mountTranscriptRegenerate, showTranscriptTiming, transcriptHeadingTools } from './transcript-heading';
 import { startStudyMedia, type StudyPlayback } from './study-playback-handoff';
 import { marked } from 'marked';
 import { patchClipPreview } from './clip-preview';
@@ -20,6 +20,8 @@ import { releaseHandedFile } from './file-handoff';
 import { readFileStudySession, saveFileStudySession } from './file-study-session';
 import { unwireTranscript } from './reader-transcript';
 import { buildGenerationPanel, GENERATION_STYLE, type GenUi } from './subtitle-generation-panel';
+import { readTranscriptTiming } from './transcript-timing';
+import type { GenerationTiming } from './subtitle-generation';
 import { generationStrings } from './subtitle-generation-strings';
 import { toLines } from './subtitle-generation';
 import { transcriptHtml } from './youtube-dom-transcript';
@@ -201,6 +203,7 @@ export async function startAudioStudy(options: AudioStudyOptions): Promise<void>
     }
 	let sourceHtml = '';
 	let key = options.key || '', title = initialTitle, attached = false;
+	let lastTiming: GenerationTiming | undefined;
 	let recoveryJobId = restored?.jobId;
 
 	// The player: an <audio> would do, but the transcript wiring follows a <video class="reader-video-player">, which plays audio too.
@@ -220,6 +223,7 @@ export async function startAudioStudy(options: AudioStudyOptions): Promise<void>
 		attached = true; status.textContent = '';
 		await Reader.attachYouTubeTranscript(document, transcript, title, shell.chat);
 		mountRegenerate(transcript);
+		showTranscriptTiming(transcript, lastTiming, text);
 		// Transcript follow belongs with the manuscript tools; keep transport compact without removing any control.
 		const group = article.querySelector<HTMLElement>('.player-container .player-toggle-group');
 		if (article.dataset.audioStudy === 'true' && group) { transcriptHeadingTools(transcript).prepend(group); article.querySelector('.player-container .player-toggles')?.setAttribute('hidden', ''); }
@@ -232,6 +236,11 @@ export async function startAudioStudy(options: AudioStudyOptions): Promise<void>
 		videoKey: () => key || null,
 		bar: () => ({ setGeneration: (ui: GenUi | null) => {
 			panel.show(attached && (!ui || ui.kind === 'offer' || ui.kind === 'generated') ? null : ui ?? { kind: 'offer' });
+			if (ui?.kind === 'generated' && ui.timing) {
+				lastTiming = ui.timing;
+				const transcript = article.querySelector<HTMLElement>(TRANSCRIPT_SELECTOR);
+				if (transcript) showTranscriptTiming(transcript, lastTiming, text);
+			}
 			if (options.kind === 'file') {
 				if (key && ui?.kind === 'running') saveFileStudySession(route, key, title, true, recoveryJobId);
 				if (key && (!ui || ui.kind === 'failed' || (ui.kind === 'generated' && !ui.via))) saveFileStudySession(route, key, title);
@@ -260,7 +269,7 @@ export async function startAudioStudy(options: AudioStudyOptions): Promise<void>
 	// With a key, use what was made before, else ask to make it now.
 	const begin = async () => {
 		const made = await cache.read(`generated:${key}`);
-		if (made?.length) { await attach(made); panel.show(null); return; }
+		if (made?.length) { lastTiming = await readTranscriptTiming(key); await attach(made); panel.show(null); return; }
 		status.textContent = text('audioStudyNone', '这段内容还没有字幕。生成后，字幕会跟着播放滚动。', 'There are no subtitles for this media yet. Once made, the lines follow playback.');
 		generation.actions.request();
 	};
