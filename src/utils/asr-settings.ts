@@ -11,7 +11,7 @@ export interface AsrProvider { contextMode?: 'doubao' | 'prompt'; id: AsrProvide
 // One saved cloud service (address, model, key). Several can be kept; one is the active one.
 export interface AsrProfile { id: string; provider: AsrProviderId; baseUrl: string; model: string; apiKey: string; protocol: AsrProtocol; name?: string }
 // `mode` and `engine` say how subtitles are made by default: 'local' with the engine `engine` ('auto' = the best one installed), or 'cloud' with the active profile.
-export type LocalEngineId = 'auto' | 'mlx' | 'mlx-qwen3' | 'faster-whisper' | 'whispercpp';
+export type LocalEngineId = 'auto' | 'mlx' | 'mlx-qwen3' | 'faster-whisper' | 'sensevoice' | 'paraformer' | 'qwen3-sherpa' | 'whispercpp';
 // `autoStart`: pressing "generate subtitles" starts at once with the chosen engine or service instead of asking first (set by the viewer, in the settings or by ticking "remember" in the confirm step).
 // Where the video or audio comes from: each can use its own way of recognising (`routes`), otherwise the default one applies.
 export type AsrPlatform = 'youtube' | 'bilibili' | 'xiaoyuzhou' | 'file' | 'web';
@@ -37,7 +37,7 @@ export const PROVIDERS: AsrProvider[] = [
 ];
 export const providerOf = (id: string): AsrProvider => PROVIDERS.find(provider => provider.id === id) ?? PROVIDERS[PROVIDERS.length - 1];
 
-export const LOCAL_ENGINE_IDS: LocalEngineId[] = ['auto', 'mlx', 'mlx-qwen3', 'faster-whisper', 'whispercpp'];
+export const LOCAL_ENGINE_IDS: LocalEngineId[] = ['auto', 'mlx', 'mlx-qwen3', 'faster-whisper', 'sensevoice', 'paraformer', 'qwen3-sherpa', 'whispercpp'];
 export const MAX_PROFILES = 12;
 export const defaultAsrSettings = (): AsrSettings => ({ mode: 'local', engine: 'auto', profiles: [], active: '', autoStart: false, autoLogin: true, routes: {}, useContext: true });
 const KEY = 'qiaomuAsrSettings';
@@ -130,11 +130,15 @@ export const ICONS: Record<string, { text: string; hue: number }> = {
 	siliconflow: { text: '硅', hue: 262 }, doubao: { text: '豆', hue: 190 }, glm: { text: '智', hue: 215 }, stepfun: { text: '阶', hue: 14 }, mimo: { text: '米', hue: 24 },
 	groq: { text: 'G', hue: 8 }, openai: { text: 'O', hue: 160 }, local: { text: '本', hue: 140 }, custom: { text: '＋', hue: 220 },
 	mlx: { text: 'W', hue: 150 }, 'mlx-qwen3': { text: 'Q', hue: 275 }, 'faster-whisper': { text: 'F', hue: 35 }, whispercpp: { text: 'C', hue: 200 }, auto: { text: '自', hue: 120 },
+	sensevoice: { text: 'S', hue: 330 }, paraformer: { text: 'P', hue: 45 }, 'qwen3-sherpa': { text: 'Q', hue: 250 },
 };
 export const iconOf = (id: string) => ICONS[id] ?? ICONS.custom;
 export interface LocalEngineInfo { id: LocalEngineId; name: string; sizeMb: number; note: string }
 export const LOCAL_ENGINES: LocalEngineInfo[] = [
 	{ id: 'mlx', name: 'Whisper large-v3-turbo（MLX）', sizeMb: 1700, get note() { return t('Apple 芯片上最快，41 分钟的视频约 1 分钟'); } },
 	{ id: 'mlx-qwen3', name: 'Qwen3-ASR 0.6B（MLX）', sizeMb: 1300, get note() { return t('中文术语识别准确，体积较小'); } },
+	{ id: 'sensevoice', name: 'SenseVoice-Small（中英日韩粤）', sizeMb: 240, get note() { return t('轻量多语种模型，中英日韩粤都能转写，速度很快'); } },
+	{ id: 'paraformer', name: 'Paraformer 中文', sizeMb: 245, get note() { return t('中文普通话专用，中文准确、速度快'); } },
+	{ id: 'qwen3-sherpa', name: 'Qwen3-ASR 0.6B', sizeMb: 950, get note() { return t('多语种本地识别，中文术语更准；比 SenseVoice 慢一些'); } },
 	{ id: 'faster-whisper', name: 'Whisper large-v3-turbo（faster-whisper）', sizeMb: 1700, get note() { return t('任何电脑都能用，没有 GPU 也行，较慢'); } },
 ];

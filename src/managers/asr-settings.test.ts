@@ -36,6 +36,13 @@ it('recommends the engine that runs anywhere when this computer cannot run the A
 	expect(recLocal().textContent).toContain('faster-whisper'); expect(recLocal().textContent).toContain('已就绪'); expect(recLocal().querySelector('button')).toBeNull(); expect(recLocal().querySelector('.asr-dot')!.classList.contains('is-ready')).toBe(true);
 });
 
+it('offers the sherpa-onnx models the helper reports, recommends SenseVoice where Apple ones cannot run, and saves the choice', async () => {
+	helper([engine('mlx', { supported: false }), engine('mlx-qwen3', { supported: false }), engine('faster-whisper'), engine('sensevoice', { installed: true }), engine('paraformer'), engine('qwen3-sherpa')]); await open();
+	expect(recLocal().textContent).toContain('SenseVoice-Small'); expect(recLocal().textContent).toContain('已就绪');
+	expect(Array.from(el<HTMLSelectElement>('asr-default').options).map(o => o.value)).toEqual(['local:auto', 'local:sensevoice', 'local:paraformer', 'local:qwen3-sherpa', 'local:faster-whisper']);
+	change('asr-default', 'local:sensevoice'); await settled(); expect(saved()).toMatchObject({ mode: 'local', engine: 'sensevoice' }); expect(row('local:sensevoice').textContent).toContain('已安装');
+});
+
 it('lists only what is the viewer\'s own: installed engines and saved services, each with a dot that is green when ready', async () => {
 	expect(rows().map(r => r.dataset.key)).toEqual(['local:mlx']); expect(row('local:mlx').textContent).toContain('已安装'); expect(row('local:mlx').querySelector('.asr-dot')!.classList.contains('is-ready')).toBe(true);
 	act(rec('glm') ?? rec('doubao'), '配置'); field('asr-f-key').value = ''; press('保存'); await settled(); // saved without a key

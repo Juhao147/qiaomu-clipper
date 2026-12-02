@@ -116,8 +116,8 @@ def engines():
     mlx = find_tool('mlx_whisper')
     if mlx and apple_silicon(): found.append({'id': 'mlx', 'name': 'MLX Whisper (large-v3-turbo)', 'path': mlx, 'modelReady': mlx_model_ready(), 'model': MLX_MODEL, 'fast': True})
     # Engines this helper installs itself (private environments), after the Homebrew-style one above.
-    for engine_id in ('mlx-qwen3', 'faster-whisper'):
-        if eng.supported(engine_id) and eng.installed(engine_id):
+    for engine_id in eng.ORDER:
+        if engine_id != 'mlx' and eng.supported(engine_id) and eng.installed(engine_id):
             spec = eng.ENGINES[engine_id]
             found.append({'id': engine_id, 'name': spec['name'], 'path': str(eng.venv_python(engine_id)), 'modelReady': eng.model_ready(spec['model']), 'model': spec['model'], 'fast': engine_id == 'mlx-qwen3', 'runner': True})
     cpp, model = find_tool('whisper-cli'), whisper_cpp_model()
@@ -932,11 +932,14 @@ def link_ffmpeg():
         try: link.symlink_to(binary)
         except OSError: shutil.copy2(binary, link)
 def fetch_model(directory, engine, model, low, high, env):
-    """Download the model with huggingface_hub from the engine's own environment; progress from the size on disk."""
-    code_text = 'import sys\nfrom huggingface_hub import snapshot_download\nsnapshot_download(sys.argv[1])'
+    """Download the model with huggingface_hub from the engine's own environment; progress from the size on disk.
+    An engine may name only the weights it uses (`files`), so a repo holding several formats does not double the download."""
+    files = eng.ENGINES[engine].get('files') or []
+    code_text = ('import json, sys\nfrom huggingface_hub import snapshot_download\n'
+                 'snapshot_download(sys.argv[1], allow_patterns=json.loads(sys.argv[2]) if sys.argv[2] else None)')
     expected = max(eng.ENGINES[engine]['sizeMb'], 1) * 1048576
     write_state(directory, state='downloadingModel', stage='正在下载识别模型', progress=round(low, 1))
-    process = subprocess.Popen([str(eng.venv_python(engine)), '-c', code_text, model], stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, env=env, text=True, errors='replace')
+    process = subprocess.Popen([str(eng.venv_python(engine)), '-c', code_text, model, json.dumps(files) if files else ''], stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, env=env, text=True, errors='replace')
     try:
         while process.poll() is None:
             share = min(0.99, eng.model_bytes(model) / expected)
@@ -1104,7 +1107,12 @@ def recognise(directory, spec, wav, total, env, found, tools):
         prompt = ' '.join(x for x in (short, '以下是普通话的句子。' if language == 'zh' else '') if x)
         if prompt: command += ['--initial-prompt', prompt]
     elif found.get('runner'):
-        command = [found['path'], str(Path(__file__).resolve().parent / 'asr_runner.py'), found['id'], str(wav), language, '--model', found['model'], '--ffmpeg', tools['ffmpeg'], '--total', str(round(total, 1))]
+        # sherpa-onnx engines read their weights from the snapshot already on disk (they have no downloader of their own).
+        model = found['model']
+        if eng.ENGINES.get(found['id'], {}).get('files'):
+            model = eng.model_dir(found['model'])
+            if not model: raise Failed('识别模型还没下载好，请在设置 → ASR 语音识别里重新安装这个模型')
+        command = [found['path'], str(Path(__file__).resolve().parent / 'asr_runner.py'), found['id'], str(wav), language, '--model', model, '--ffmpeg', tools['ffmpeg'], '--total', str(round(total, 1))]
         context = long if found['id'] == 'mlx-qwen3' else short
         if context: command += ['--context', context]
     else:

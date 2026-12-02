@@ -82,6 +82,9 @@ agent 注意：不要猜扩展 ID（商店版与本地加载版不同，猜错�
 | `mlx`：Whisper large-v3-turbo（mlx-whisper） | Apple 芯片 | 约 1.7 GB | 最快，41 分钟约 1 分钟 |
 | `mlx-qwen3`：Qwen3-ASR 0.6B（mlx-qwen3-asr） | Apple 芯片 | 约 1.3 GB | 中文术语准确，41 分钟约 84 秒 |
 | `faster-whisper`：Whisper large-v3-turbo | 任何电脑，CPU 即可 | 约 1.7 GB | 较慢，41 分钟约 10 分钟 |
+| `sensevoice`：SenseVoice-Small（sherpa-onnx） | 任何电脑，CPU 即可 | 约 240 MB | 中英日韩粤，速度很快；Windows 上推荐 |
+| `paraformer`：Paraformer 中文（sherpa-onnx） | 任何电脑，CPU 即可 | 约 245 MB | 中文普通话专用，中文准确、速度快 |
+| `qwen3-sherpa`：Qwen3-ASR 0.6B（sherpa-onnx） | 任何电脑，CPU 即可 | 约 950 MB | 多语种，中文术语更准；比 SenseVoice 慢 |
 | `base`：yt-dlp + 随包 ffmpeg（imageio-ffmpeg） | 全部 | 约 60 MB | 下载和切音频；没有系统 ffmpeg 时自动装 |
 
 - 动作：`asrInstall`（`engine` 只能是上表里的 id，页面不能指定任意包）、`asrInstallPoll`、`asrInstallCancel`、`asrUninstall`（只在设置页可用）。安装前检查磁盘空间；失败或取消会清掉装了一半的环境；安装期间不能同时跑识别任务。

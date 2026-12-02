@@ -11,7 +11,7 @@ export interface AsrLocalEngine { id: string; name: string; sizeMb: number; note
 // What the viewer has chosen, without any key: the background fills this in.
 export interface AsrChoices { mode: 'local' | 'cloud'; engine: string; active: string; auto?: boolean; profiles: Array<{ id: string; label: string; model?: string; local: boolean; configured: boolean }> }
 export interface AsrStatus { ok: true; ready: boolean; missing: string[]; hints: string[]; engine: string | null; modelDownloadNeeded: boolean; mode?: 'local' | 'cloud'; cloudLabel?: string; cloudModel?: string; cloudLocal?: boolean; local?: AsrLocalEngine[]; installable?: { base: boolean; engines: string[] }; choices?: AsrChoices }
-export type InstallTarget = 'base' | 'mlx' | 'mlx-qwen3' | 'faster-whisper';
+export type InstallTarget = 'base' | 'mlx' | 'mlx-qwen3' | 'faster-whisper' | 'sensevoice' | 'paraformer' | 'qwen3-sherpa';
 export type InstallState = 'queued' | 'installing' | 'downloadingModel' | 'completed' | 'failed' | 'cancelled';
 export interface AsrInstall { ok: true; jobId: string; engine: string; state: InstallState; stage: string; progress: number; error?: string | null }
 // `error` is a code for the cases the page explains itself, otherwise the helper's own message.

@@ -42,14 +42,14 @@ class InstallTests(unittest.TestCase):
 
     def test_catalogue_lists_missing_engines_as_installable(self):
         status = asr.status(); local = {x['id']: x for x in status['local']}
-        self.assertEqual(set(local), {'mlx', 'mlx-qwen3', 'faster-whisper'})
+        self.assertEqual(set(local), {'mlx', 'mlx-qwen3', 'faster-whisper', 'sensevoice', 'paraformer', 'qwen3-sherpa'})
         self.assertFalse(local['mlx']['installed']); self.assertTrue(local['mlx']['managed'])
         self.assertTrue(status['installable']['base']); self.assertIn('mlx-qwen3', status['installable']['engines'])
 
     def test_intel_mac_is_not_offered_the_mlx_engines(self):
         with patch.object(eng, 'apple_silicon', lambda: False):
             ids = [x['id'] for x in asr.status()['local']]
-        self.assertEqual(ids, ['faster-whisper'])
+        self.assertEqual(ids, ['sensevoice', 'paraformer', 'qwen3-sherpa', 'faster-whisper'])
 
     def test_installed_private_engine_is_found_and_selected(self):
         venv = eng.venv_dir('faster-whisper'); eng.venv_bin('faster-whisper').mkdir(parents=True); eng.venv_python('faster-whisper').write_text('')

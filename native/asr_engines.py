@@ -24,8 +24,14 @@ ENGINES = {
     'mlx': {'name': 'Whisper large-v3-turbo（MLX）', 'packages': ['mlx-whisper'], 'model': 'mlx-community/whisper-large-v3-turbo', 'sizeMb': 1700, 'kind': 'cli', 'binary': 'mlx_whisper', 'module': 'mlx_whisper', 'apple': True, 'note': 'Apple 芯片上最快（41 分钟约 1 分钟）'},
     'mlx-qwen3': {'name': 'Qwen3-ASR 0.6B（MLX）', 'packages': ['mlx-qwen3-asr'], 'model': 'Qwen/Qwen3-ASR-0.6B', 'sizeMb': 1300, 'kind': 'runner', 'module': 'mlx_qwen3_asr', 'apple': True, 'note': '中文术语识别准确，体积较小'},
     'faster-whisper': {'name': 'Whisper large-v3-turbo（faster-whisper）', 'packages': ['faster-whisper'], 'model': 'mobiuslabsgmbh/faster-whisper-large-v3-turbo', 'sizeMb': 1700, 'kind': 'runner', 'module': 'faster_whisper', 'apple': False, 'note': '任何电脑都能用，没有 GPU 也行；纯 CPU 约为音频时长的 1/4（41 分钟视频约 10 分钟）'},
+    # Same sherpa-onnx runtime SmartSub uses: light, CPU-only, no PyTorch. Each model is a separate choice, so the viewer
+    # downloads only the one they want and can remove it again. `files` limits the download to the int8 weights.
+    'sensevoice': {'name': 'SenseVoice-Small（中英日韩粤）', 'packages': ['sherpa-onnx', 'huggingface_hub', 'numpy'], 'model': 'csukuangfj/sherpa-onnx-sense-voice-zh-en-ja-ko-yue-2024-07-17', 'files': ['model.int8.onnx', 'tokens.txt'], 'sizeMb': 240, 'kind': 'runner', 'module': 'sherpa_onnx', 'apple': False, 'note': '轻量多语种模型，中英日韩粤都能转写，速度很快'},
+    'paraformer': {'name': 'Paraformer 中文', 'packages': ['sherpa-onnx', 'huggingface_hub', 'numpy'], 'model': 'csukuangfj/sherpa-onnx-paraformer-zh-2023-09-14', 'files': ['model.int8.onnx', 'tokens.txt'], 'sizeMb': 245, 'kind': 'runner', 'module': 'sherpa_onnx', 'apple': False, 'note': '中文普通话专用，中文准确、速度快'},
+    'qwen3-sherpa': {'name': 'Qwen3-ASR 0.6B', 'packages': ['sherpa-onnx', 'huggingface_hub', 'numpy', 'zhconv'], 'model': 'csukuangfj2/sherpa-onnx-qwen3-asr-0.6B-int8-2026-03-25', 'files': ['conv_frontend.onnx', 'encoder.int8.onnx', 'decoder.int8.onnx', 'tokenizer/*'], 'sizeMb': 950, 'kind': 'runner', 'module': 'sherpa_onnx', 'apple': False, 'note': '多语种本地识别，中文术语更准；比 SenseVoice 慢一些'},
 }
-ORDER = ['mlx', 'mlx-qwen3', 'faster-whisper']
+# Order = preference: on a plain CPU the light SenseVoice model is quicker than Whisper, so `auto` uses it when installed.
+ORDER = ['mlx', 'mlx-qwen3', 'sensevoice', 'paraformer', 'qwen3-sherpa', 'faster-whisper']
 
 def venv_dir(name): return tools_home() / name
 def executable_name(name): return name + '.exe' if windows() and not name.lower().endswith('.exe') else name
@@ -45,9 +51,14 @@ def private_ffmpeg():
     return None
 def has_module(name, module):
     return any((packages / module).is_dir() for packages in site_packages(name))
-def model_ready(model):
+def model_dir(model):
+    """The newest downloaded snapshot of a model, or None. The runner reads the weights from here instead of asking
+    huggingface_hub again, so an engine's own environment needs nothing but its recognition library."""
     snapshots = hf_home() / 'hub' / ('models--' + model.replace('/', '--')) / 'snapshots'
-    return snapshots.is_dir() and any(snapshots.iterdir())
+    found = [snapshot for snapshot in snapshots.iterdir() if any(snapshot.iterdir())] if snapshots.is_dir() else []
+    return str(max(found, key=lambda snapshot: snapshot.stat().st_mtime)) if found else None
+def model_ready(model):
+    return model_dir(model) is not None
 def model_bytes(model):
     folder = hf_home() / 'hub' / ('models--' + model.replace('/', '--'))
     return folder_bytes(folder)

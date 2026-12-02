@@ -100,11 +100,97 @@ def qwen3(args):
         for leftover in scratch.glob('*'): leftover.unlink(missing_ok=True)
         scratch.rmdir()
 
+# ---- sherpa-onnx engines (SenseVoice / Paraformer / Qwen3-ASR) ------------------------------------------------------
+# One runtime, several models, all CPU-only: the same approach as SmartSub. The weights come from the snapshot the helper
+# already downloaded, so nothing is fetched here.
+SENTENCE_END, SOFT_END = '。！？!?；;…', '，,、：:'
+def read_wave(path):
+    """The whole file as int16 samples. One call, because slicing pieces out of memory is far cheaper than asking ffmpeg
+    for every piece."""
+    import wave
+    import numpy
+    with wave.open(str(path), 'rb') as audio:
+        if audio.getframerate() != 16000 or audio.getnchannels() != 1: raise RuntimeError('音频不是 16 kHz 单声道')
+        return numpy.frombuffer(audio.readframes(audio.getnframes()), dtype=numpy.int16)
+def pieces(path, total, ffmpeg, env):
+    """Decode durations grow faster than the audio does (a 5-minute file took ~19x a 1-minute one), so cut at pauses:
+    the same chunking a cloud provider gets, about 20 s each."""
+    import asr_cloud
+    return asr_cloud.plan_chunks(asr_cloud.silences(path, ffmpeg, env), total)
+def decode_piece(recognizer, raw, start, end):
+    import numpy
+    stream = recognizer.create_stream(); stream.accept_waveform(16000, raw[int(start * 16000):int(end * 16000)].astype(numpy.float32) / 32768.0)
+    recognizer.decode_stream(stream)
+    return stream.result
+def threads():
+    return max(1, min(4, os.cpu_count() or 2))
+def token_text(tokens, bpe):
+    """The words a list of tokens spells. Paraformer marks a continued word with '@@'; SenseVoice carries its own spaces."""
+    import asr_cloud
+    if not bpe: return asr_cloud.tidy(''.join(tokens))
+    words, current = [], ''
+    for token in tokens:
+        if token.endswith('@@'): current += token[:-2]
+        else: words.append(current + token); current = ''
+    if current: words.append(current)
+    out = ''
+    for word in words:
+        if re.search(r'[A-Za-z0-9]', word) and out and not out.endswith(' '): out += ' '
+        out += word
+    return asr_cloud.tidy(out)
+def cues_from_tokens(tokens, timestamps, total, bpe):
+    """Cut the token stream into subtitle cues at punctuation, a pause, or about 12 seconds, and keep each cue's times."""
+    cues, buffer, start = [], [], None
+    for index, token in enumerate(tokens):
+        if start is None: start = float(timestamps[index])
+        buffer.append(token)
+        following = float(timestamps[index + 1]) if index + 1 < len(timestamps) else total
+        text = token_text(buffer, bpe); tail = token.rstrip()[-1:]
+        if text and (tail in SENTENCE_END or (tail in SOFT_END and len(text) >= 8) or following - float(timestamps[index]) >= 0.9 or following - start >= 12):
+            cues.append({'start': round(start, 2), 'end': round(min(following, total), 2), 'text': text}); buffer, start = [], None
+    if buffer:
+        text = token_text(buffer, bpe)
+        if text: cues.append({'start': round(start, 2), 'end': round(float(total), 2), 'text': text})
+    return cues
+def sherpa_token_engine(args, kind):
+    import asr_cloud, sherpa_onnx
+    folder = Path(args.model)
+    if kind == 'sensevoice':
+        language = args.language if args.language in ('zh', 'en', 'ja', 'ko', 'yue') else 'auto'
+        recognizer = sherpa_onnx.OfflineRecognizer.from_sense_voice(tokens=str(folder / 'tokens.txt'), model=str(folder / 'model.int8.onnx'), num_threads=threads(), sample_rate=16000, feature_dim=80, decoding_method='greedy_search', provider='cpu', language=language, use_itn=True)
+    else:
+        recognizer = sherpa_onnx.OfflineRecognizer.from_paraformer(paraformer=str(folder / 'model.int8.onnx'), tokens=str(folder / 'tokens.txt'), num_threads=threads(), sample_rate=16000, feature_dim=80, decoding_method='greedy_search', provider='cpu')
+    raw = read_wave(args.wav); total = len(raw) / 16000.0
+    for start, end in pieces(args.wav, total, args.ffmpeg, dict(os.environ)):
+        result = decode_piece(recognizer, raw, start, end)
+        tokens, timestamps = result.tokens or [], result.timestamps or []
+        if not tokens or len(tokens) != len(timestamps):
+            text = asr_cloud.tidy(result.text or '')
+            if text: emit(start, end, text)
+            continue
+        shifted = [start + float(value) for value in timestamps]
+        for cue in cues_from_tokens(tokens, shifted, end, kind != 'sensevoice'): emit(cue['start'], cue['end'], cue['text'])
+def qwen3_sherpa(args):
+    # Qwen3-ASR returns text without timing: cut at pauses like a cloud service and put the sentences back on the timeline.
+    import asr_cloud, sherpa_onnx
+    folder = Path(args.model)
+    recognizer = sherpa_onnx.OfflineRecognizer.from_qwen3_asr(conv_frontend=str(folder / 'conv_frontend.onnx'), encoder=str(folder / 'encoder.int8.onnx'), decoder=str(folder / 'decoder.int8.onnx'), tokenizer=str(folder / 'tokenizer'), num_threads=threads(), provider='cpu')
+    raw = read_wave(args.wav); total = len(raw) / 16000.0
+    for start, end in pieces(args.wav, total, args.ffmpeg, dict(os.environ)):
+        result = decode_piece(recognizer, raw, start, end)
+        # This model sometimes answers in Traditional characters; subtitles here are Simplified.
+        try:
+            from zhconv import convert as simplified
+            text = simplified(asr_cloud.tidy(result.text or ''), 'zh-cn')
+        except ImportError: text = asr_cloud.tidy(result.text or '')
+        for cue in asr_cloud.cues_from(text, None, start, end): emit(cue['start'], cue['end'], cue['text'])
+
 def main():
     configure_output()
     parser = argparse.ArgumentParser(); parser.add_argument('engine'); parser.add_argument('wav'); parser.add_argument('language')
     parser.add_argument('--model', required=True); parser.add_argument('--ffmpeg', required=True); parser.add_argument('--total', default='0'); parser.add_argument('--context', default='')
     args = parser.parse_args()
-    {'faster-whisper': faster_whisper, 'mlx-qwen3': qwen3}[args.engine](args)
+    engines = {'faster-whisper': faster_whisper, 'mlx-qwen3': qwen3, 'sensevoice': lambda a: sherpa_token_engine(a, 'sensevoice'), 'paraformer': lambda a: sherpa_token_engine(a, 'paraformer'), 'qwen3-sherpa': qwen3_sherpa}
+    engines[args.engine](args)
 
 if __name__ == '__main__': main()

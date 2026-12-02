@@ -68,7 +68,7 @@ export function handleLearningNativeMessage(request: unknown, sender: { id?: str
 // Subtitle generation talks to the same local helper, with a fixed set of requests and checked arguments. When the viewer chose a
 // cloud recognition service, the background adds its settings here: a page script only ever asks, and never holds the key.
 const ASR_ACTIONS: Record<string, string> = { downloadStart: 'mediaDownloadStart', downloadPoll: 'mediaDownloadPoll', downloadCancel: 'mediaDownloadCancel', downloadReveal: 'mediaDownloadReveal', status: 'asrStatus', choose: 'asrStatus', start: 'asrStart', poll: 'asrPoll', cancel: 'asrCancel', test: 'asrCloudTest', probe: 'asrProbe', uploadStart: 'asrUploadStart', uploadChunk: 'asrUploadChunk', uploadFinish: 'asrUploadFinish', install: 'asrInstall', installPoll: 'asrInstallPoll', installCancel: 'asrInstallCancel', uninstall: 'asrUninstall' };
-const ASR_ENGINE = /^(mlx|mlx-qwen3|faster-whisper)$/;
+const ASR_ENGINE = /^(mlx|mlx-qwen3|faster-whisper|sensevoice|paraformer|qwen3-sherpa)$/;
 const ASR_KEY = /^(youtube:[A-Za-z0-9_-]{11}|bilibili:BV[0-9A-Za-z]{10}:\d{1,4}|xiaoyuzhou:[0-9a-f]{24}|file:[0-9a-f]{32}|rss:[0-9a-f]{12}:[0-9a-f]{16}|web:[0-9a-f]{12})$/;
 const ASR_LANGUAGE = /^(auto|zh|en|ja|ko|de|fr|es|ru|pt|it)$/;
 const ASR_COOKIES = /^(chrome|edge|brave|chromium|firefox|safari)$/;
